@@ -32,6 +32,14 @@ pub enum Invalid {
 }
 
 impl Plan {
+    /// Offline draft only. Never interpret draft values as an approved calibration.
+    pub fn draft(values: [u8; 3]) -> Result<Self, Invalid> {
+        let [a, b, c] = values;
+        let plan = Self::Curve(vec![(35, a), (55, b), (70, c), (85, 100)]);
+        plan.validate()?;
+        Ok(plan)
+    }
+
     fn validate(&self) -> Result<(), Invalid> {
         match self {
             Self::Manual(40..=100) => Ok(()),
@@ -145,6 +153,9 @@ mod tests {
     use super::*;
     #[test]
     fn validation() {
+        assert!(Plan::draft([40, 70, 85]).is_ok());
+        assert_eq!(Plan::draft([60, 50, 90]), Err(Invalid::Order));
+        assert_eq!(Plan::draft([255, 70, 90]), Err(Invalid::Range));
         for plan in [
             Plan::Manual(0),
             Plan::Manual(101),

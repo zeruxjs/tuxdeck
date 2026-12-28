@@ -112,18 +112,13 @@ Brand -> Series -> Model -> Variant -> Firmware.
 
 Separate generic hardware providers from OEM providers.
 
-Support future manufacturers including:
-
-- Acer.
-- ASUS.
-- Lenovo.
-- Dell.
-- HP.
-- MSI.
-- Gigabyte and AORUS.
-- Samsung.
-- Microsoft Surface.
-- Framework.
+Focus exclusively on Acer Nitro 5 AN515-56 and automatically identified
+board, graphics, keyboard and firmware variants. Keep generic Linux support.
+Do not implement other OEMs in this development cycle. Future contributors
+with physical devices may add independent providers and verification records.
+Follow CONTRIBUTING.md and docs/hardware/providers.md. Do not claim support
+without physical operation, readback and documented recovery. Phases 3 and 4
+take precedence over unrelated work. Simulation alone cannot close either.
 
 Use DMI, PCI, USB, udev, kernel driver discovery,
 sysfs, system services and capability probing.

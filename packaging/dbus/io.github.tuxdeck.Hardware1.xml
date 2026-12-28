@@ -1,5 +1,9 @@
 <node>
   <interface name="io.github.tuxdeck.Hardware1">
+    <method name="TestPanel">
+      <arg name="generation" type="t" direction="in"/>
+      <arg name="restored" type="u" direction="out"/>
+    </method>
     <method name="GetPanel">
       <arg name="percent" type="u" direction="out"/>
       <arg name="generation" type="t" direction="out"/>

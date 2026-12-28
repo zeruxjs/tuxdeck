@@ -284,3 +284,44 @@ pub(super) fn install(stack: &gtk::Stack) {
         }
     });
 }
+
+/// Only an expanded, mapped chart polls the four adapter channels and coretemp.
+pub(super) fn cooling(body: &gtk::Box) {
+    let charts = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let section = gtk::Expander::builder()
+        .label("Live cooling graphs")
+        .child(&charts)
+        .build();
+    body.append(&section);
+    let task = Rc::new(RefCell::new(None::<glib::JoinHandle<()>>));
+    let active = task.clone();
+    charts.connect_map(move |charts| {
+        let weak = charts.downgrade();
+        let handle = glib::spawn_future_local(async move {
+            let mut view = Dashboard::default();
+            loop {
+                let Ok(frame) = gio::spawn_blocking(tuxdeck_core::monitoring::cooling_frame).await
+                else {
+                    break;
+                };
+                {
+                    let Some(container) = weak.upgrade() else {
+                        break;
+                    };
+                    view.update(frame);
+                    view.show(&container, "Sensors");
+                }
+                glib::timeout_future(Duration::from_secs(3)).await;
+            }
+        });
+        active.replace(Some(handle));
+    });
+    charts.connect_unmap(move |charts| {
+        if let Some(handle) = task.take() {
+            handle.abort();
+        }
+        while let Some(child) = charts.first_child() {
+            charts.remove(&child);
+        }
+    });
+}

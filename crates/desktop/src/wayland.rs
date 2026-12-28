@@ -62,10 +62,30 @@ fn native_settings_navigation() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(shortcut(&root, gtk::gdk::Key::_4), nitro);
     if nitro {
         assert_eq!(app.stack.visible_child_name().as_deref(), Some("Nitro"));
+        let page = app.stack.child_by_name("Nitro").ok_or("missing Nitro")?;
+        let expander = descendant::<gtk::Expander>(&page).ok_or("missing live cooling")?;
+        let charts = expander.child().ok_or("missing chart container")?;
+        assert!(charts.first_child().is_none());
+        expander.set_expanded(true);
+        wait_for(|| charts.first_child().is_some());
+        expander.set_expanded(false);
+        wait_for(|| charts.first_child().is_none());
     }
     assert_eq!(shortcut(&root, gtk::gdk::Key::_2), hardware);
     if hardware {
         assert_eq!(app.stack.visible_child_name().as_deref(), Some("Hardware"));
+        // Explicit opt-in on the enrolled reference hardware. Never click Apply.
+        if env::var_os("TUXDECK_CHECK_ENROLLED_PANEL").is_some() {
+            let page = app
+                .stack
+                .child_by_name("Hardware")
+                .ok_or("missing Hardware page")?;
+            let slider = descendant::<gtk::Scale>(&page).ok_or("missing brightness slider")?;
+            wait_for(|| slider.is_mapped() && slider.is_sensitive());
+            let panel = tuxdeck_core::controls::panel()?;
+            assert!(panel.enabled);
+            assert_eq!(slider.value().round() as u32, panel.percent.max(5));
+        }
     }
     root.set_default_size(360, 620);
     wait_for(|| root.width() <= 380 && split.is_collapsed() && !split.shows_sidebar());

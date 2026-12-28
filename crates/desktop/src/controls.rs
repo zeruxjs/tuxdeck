@@ -17,8 +17,31 @@ pub(super) fn install(body: &gtk::Box) {
         .build();
     status.add_suffix(&refresh);
     group.add(&status);
+    let session = adw::ActionRow::builder()
+        .title("Session agent")
+        .use_markup(false)
+        .build();
+    group.add(&session);
+    let weak_session = session.downgrade();
+    group.connect_map(move |_| {
+        let session = weak_session.clone();
+        gtk::glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(controls::features).await;
+            if let Some(row) = session.upgrade() {
+                match result {
+                    Ok(Ok(labels)) if !labels.is_empty() => row.set_subtitle(&labels.join(" · ")),
+                    Ok(Ok(_)) => row.set_subtitle("Connected · Waiting for service discovery"),
+                    _ => row.set_subtitle("Install tuxdeck-services and check the user D-Bus session. Reopen Hardware to retry."),
+                }
+            }
+        });
+    });
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let percent = gtk::SpinButton::with_range(5., 100., 1.);
+    let percent = gtk::Scale::with_range(gtk::Orientation::Horizontal, 5., 100., 1.);
+    percent.set_hexpand(true);
+    percent.set_draw_value(true);
+    percent.set_digits(0);
+    percent.set_round_digits(0);
     percent.set_tooltip_text(Some("Panel brightness in percent"));
     let apply = gtk::Button::with_label("Apply");
     actions.append(&percent);
@@ -40,7 +63,7 @@ pub(super) fn install(body: &gtk::Box) {
             };
             let request = current.take();
             let current = current.clone();
-            let amount = input.value_as_int() as u32;
+            let amount = input.value().round() as u32;
             status.set_sensitive(false);
             actions.set_visible(false);
             status.set_title(if write {
@@ -106,6 +129,7 @@ enum Kind {
 enum Setting {
     Profile(profiles::State),
     Device(peripherals::Setting),
+    Report(String),
 }
 impl Kind {
     fn title(self) -> &'static str {
@@ -120,8 +144,11 @@ impl Kind {
             Self::Profile => profiles::status()
                 .map(Setting::Profile)
                 .map_err(|e| e.to_string()),
-            Self::Device(kind) => peripherals::status(kind)
-                .map(Setting::Device)
+            Self::Device(kind) => peripherals::inspect(kind)
+                .map(|result| match result {
+                    peripherals::Inspection::Editable(s) => Setting::Device(s),
+                    peripherals::Inspection::Report(s) => Setting::Report(s),
+                })
                 .map_err(|e| e.to_string()),
         }
     }
@@ -139,6 +166,7 @@ impl Setting {
                     .map(Self::Profile)
                     .map_err(|e| e.to_string())
             }
+            Self::Report(_) => Err("Read-only firmware report".into()),
             Self::Device(before) => peripherals::apply(&before, index)
                 .map(Self::Device)
                 .map_err(|e| e.to_string()),
@@ -152,13 +180,20 @@ struct Editor {
     actions: gtk::Box,
     picker: gtk::DropDown,
     level: gtk::SpinButton,
+    toggle: gtk::Switch,
 }
 impl Editor {
     fn show(&self, kind: Kind, setting: &Setting) {
         let keyboard = matches!(kind, Kind::Device(Control::Keyboard));
         self.level.set_visible(keyboard);
-        self.picker.set_visible(!keyboard);
+        self.picker.set_visible(matches!(kind, Kind::Profile));
+        self.toggle
+            .set_visible(matches!(kind, Kind::Device(Control::ChargeLimit)));
         let editable = match setting {
+            Setting::Report(message) => {
+                self.row.set_subtitle(message);
+                false
+            }
             Setting::Profile(current) => {
                 self.row.set_subtitle(if current.held {
                     "Profile held by an application"
@@ -182,9 +217,7 @@ impl Editor {
                 true
             }
             Setting::Device(s) => {
-                self.picker
-                    .set_model(Some(&gtk::StringList::new(&["Off", "On"])));
-                self.picker.set_selected(s.current);
+                self.toggle.set_active(s.current == 1);
                 self.row
                     .set_subtitle("Uses the charge threshold defined by the device");
                 true
@@ -214,6 +247,11 @@ fn editor(group: &adw::PreferencesGroup, kind: Kind) {
     level.set_tooltip_text(Some(kind.title()));
     let apply = gtk::Button::with_label("Apply");
     actions.append(&picker);
+    let toggle = gtk::Switch::builder()
+        .valign(gtk::Align::Center)
+        .tooltip_text("Battery charge limit")
+        .build();
+    actions.append(&toggle);
     actions.append(&level);
     actions.append(&apply);
     actions.set_visible(false);
@@ -224,6 +262,7 @@ fn editor(group: &adw::PreferencesGroup, kind: Kind) {
         let row = row.downgrade();
         let picker = picker.downgrade();
         let level = level.downgrade();
+        let toggle = toggle.downgrade();
         let actions = actions.downgrade();
         button.connect_clicked(move |_| {
             let Some(row) = row.upgrade() else { return };
@@ -234,7 +273,11 @@ fn editor(group: &adw::PreferencesGroup, kind: Kind) {
                 return;
             };
             let Some(level) = level.upgrade() else { return };
+            let Some(toggle) = toggle.upgrade() else {
+                return;
+            };
             let ui = Editor {
+                toggle,
                 row,
                 actions,
                 picker,
@@ -242,7 +285,9 @@ fn editor(group: &adw::PreferencesGroup, kind: Kind) {
             };
             let prior = state.take();
             let state = state.clone();
-            let selected = if ui.level.is_visible() {
+            let selected = if ui.toggle.is_visible() {
+                u32::from(ui.toggle.is_active())
+            } else if ui.level.is_visible() {
                 ui.level.value_as_int() as u32
             } else {
                 ui.picker.selected()
@@ -286,7 +331,7 @@ fn editor(group: &adw::PreferencesGroup, kind: Kind) {
 pub(super) fn services(body: &gtk::Box) {
     let group = adw::PreferencesGroup::builder()
         .title("Linux controls")
-        .description("Power profiles use the system service. Fan control stays with firmware.")
+        .description("Power profiles use the system service. TuxDeck never changes the fan mode in this build.")
         .build();
     for kind in [
         Kind::Profile,
@@ -300,13 +345,18 @@ pub(super) fn services(body: &gtk::Box) {
 
 use tuxdeck_core::Feature;
 
-pub(super) const SENSORS: [Feature; 7] = [
+pub(super) const SENSORS: [Feature; 12] = [
     Feature::NitroCpuFan,
     Feature::NitroGpuFan,
     Feature::NitroCpuMode,
     Feature::NitroGpuMode,
     Feature::NitroCpuDuty,
     Feature::NitroGpuDuty,
+    Feature::NitroCpuTemp,
+    Feature::NitroGpuTemp,
+    Feature::NitroCharge,
+    Feature::NitroTimeout,
+    Feature::NitroUsb,
     Feature::NitroKeyboard,
 ];
 
@@ -318,7 +368,7 @@ pub(super) fn nitro_sensors(body: &gtk::Box, initial: &Report) {
         .build();
     let group = adw::PreferencesGroup::builder()
         .title("Firmware sensors")
-        .description("Read-only snapshot · Cooling stays under firmware control")
+        .description("Read-only snapshot · Fan duty is a stored setting, not a speed measurement")
         .header_suffix(&refresh)
         .build();
     let rows = SENSORS.map(|feature| {

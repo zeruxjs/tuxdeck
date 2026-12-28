@@ -8,9 +8,9 @@ Keep physical evidence per board and BIOS. A passing fixture never authorizes a 
 | 0 Foundation | — | Audit tree, host and ABI, define trust boundaries, policy and CI | Local checks pass and pinned workflow reviewed, hosted run tracked separately | Local checks and [Ubuntu CI](https://github.com/zeruxjs/tuxdeck/actions/runs/52251329779) passed |
 | 1 Discovery | 0 | Shared provider contract, Linux discovery, Acer classifier, CLI, adaptive desktop, search, persistent appearance | Unknown, denied, malformed and conflict fixtures pass, host CLI agrees with sysfs, Wayland launch and manual keyboard/resize/restart checks | Implemented and validated locally on GNOME Wayland |
 | 2 Monitoring | 1 | Monitoring and power crates, CPU deltas per core, GPU/VRAM, RAM/swap, disk/network rates, processes/services, uptime, battery health and sensor history | Compare two samples per source with kernel counters, test counter reset and hotplug, bound graph history, verify hidden graphs stop | Implemented and validated locally, GPU and fan readings fixture-tested |
-| 3 Controls | 1,2 | Version IPC, isolate agent and daemon, reuse logind and power services, prototype brightness | Private bus tests reject spoofed, stale, unauthorized and concurrent requests, verify restore after failure and resume in simulation | Implemented and tested on private buses, no deployment |
-| 4 Nitro | 3 | Collect variant evidence, validate each fan, charging, keyboard, USB and performance interface independently | Record physical approval and readback per feature and firmware, test conflicts and automatic recovery before enabling any curve | Read-only integration verified. Physical control acceptance blocked |
-| 5 OEM expansion | 4 | Add ASUS, Lenovo, Dell, HP, MSI, Gigabyte/AORUS, Samsung, Surface and Framework adapters as evidence arrives | Positive and near-match negative fixture per adapter, unknown firmware stays locked | Planned |
+| 3 Controls | 1,2 | Version IPC, isolate agent and daemon, reuse logind and power services, prototype brightness | Private bus tests reject spoofed, stale, unauthorized and concurrent requests, verify restore after failure and resume in simulation | Test package installed. Both services and bounded brightness transaction verified. Lifecycle acceptance open |
+| 4 Nitro | 3 | Collect variant evidence, validate each fan, charging, keyboard, USB and performance interface independently | Record physical approval and readback per feature and firmware, test conflicts and automatic recovery before enabling any curve | Profile switch and earlier sensor trial recorded. OEM controls pending |
+| 5 Contributor providers | 4 | Future community contributions only | Physical evidence per variant and recovery path | Deferred |
 | 6 Session tools | 1,3 | Clipboard history, pins, snippets, private mode, launcher, shortcuts, capture, QR, notes, search, OCR evaluation, notifications and window actions | Test retention and byte caps, portal denial and revocation on GNOME and Plasma, no sensitive logs | Planned |
 | 7 Integrations | 2,3 | NetworkManager, BlueZ, VPN/DNS/firewall adapters, PipeWire/WirePlumber, packages, fwupd, logs, backups and cleanup preview | Test service disappearance, audio routing and rollback, zero deletion without confirmed preview | Planned |
 | 8 Rules | 2,3,7 | Typed power, thermal, app, schedule and display events, conditions and profile actions | Replay storms with virtual clock, reject cycles, enforce debounce, cooldown and per-action authorization | Planned |
@@ -103,3 +103,54 @@ The follow-up adds a build-only sensor package, refreshable desktop readings
 and read-only per-fan mode and duty probes to stages B–D. The new probes
 await physical testing. Stage F has private-bus keyboard and battery
 transaction coverage. The physical gates in the table still apply.
+
+## Remaining work in priority order
+
+Acer Nitro 5 AN515-56 is the only OEM implementation in scope. Leave later
+phases deferred. A checked software test does not close a physical gate.
+
+### Phase 3 deployment
+
+- [x] Private system and user bus contracts, denied callers, readback failures, sleep and stale generation tests.
+- [x] Build and inspect all three DEB modes with policy, activation files and hardened units. Verify private agent activation.
+- [ ] Verify revocation and package removal on the target host.
+- [x] Verify both bus activations and recovery after service restarts on the target Ubuntu system.
+- [x] Test the exact panel through the installed service and verify authenticated increase and raw rollback.
+- [x] Obtain visual confirmation, install and upgrade through dpkg, enroll the normal panel slider and verify it in GNOME.
+- [ ] Exercise lock, denial, sleep, resume and shutdown on the target. Never replay hardware requests at startup.
+- [x] Verify settings persistence and display actionable service errors in both clients.
+
+### Phase 4 physical acceptance
+
+- [x] Match reference DMI, PCI, WMI, kernel and EC. Review SSDT and upstream protocols before additional sensor reads.
+- [x] Read both RPM, temperature, mode and duty channels at idle. Cross-check GPU with NVIDIA and CPU with coretemp.
+- [x] Run separate bounded CPU and GPU workloads. Stop on thermal limits and verify cooling afterward.
+- [ ] Establish independent GPU tachometer response. The load trial returned zero and hit its CPU stop threshold.
+- [ ] Resolve competing access. Confirm safe automatic restoration and independent failover before exposing maximum, manual or curves.
+- [ ] Verify red keyboard brightness and timeout. The owner confirmed single-color hardware. Verify visual effect and exact restoration.
+- [ ] Check charging bounds on AC, health and shutdown USB behavior with external observation.
+- [ ] Verify CPU and GPU policy, thermal behavior, AC transitions and resume. Preserve the prior profile.
+- [x] Publish the contributor guide, schema and compatibility matrix. Reconcile every result with the physical record.
+
+### Local validation of deployment and controls
+
+On Ubuntu 26.04.1, scripts/check.sh passed with 38 successful test executions
+including managed-session rejection, authorized test rollback, overlapping
+sleep and shutdown, peripheral status and restart persistence. The isolated
+Weston suite passed, including expanding and collapsing the Nitro graphs.
+The three service package modes passed staged unit and policy checks and
+private agent activation. The expanded read-only sensor package built with
+vermagic 7.0.0-56-generic. Before installation, when locked, the panel reported 0 actual and 5894 requested
+steps. This fails the enrollment precondition. Resume physical checks only
+when unlocked and approved, using [the runbook](development/services.md)
+and [the device matrix](hardware/compatibility.md).
+
+
+### Installed trial
+
+The [service trial](development/services.md#installed-test-mode-trial-on-ubuntu-26041)
+and [updated adapter trial](hardware/nitro-phase4.md#physical-follow-up-on-the-expanded-adapter-2026-12-28)
+supersede the earlier locked-session record. The later approved upgrade enabled the verified brightness slider. The read-only sensor package is installed for 7.0.0-56-generic and manually loaded for this boot. The native GNOME Wayland test passed on the unlocked laptop. The isolated
+test now starts and stops the local agent before closing its private bus.
+This resolved a teardown signal error. Weston still logs a layer warning
+after the tests pass when the disposable compositor shuts down.

@@ -104,12 +104,40 @@ fn pwm(class: &Path) -> Probe {
     Err(ErrorKind::NotFound)
 }
 
+fn peripheral(wmi: &Path, key: &str) -> Probe {
+    let guid = match key {
+        "charge_limit" => "79772EC5-04B1-4BFD-843C-61E7F77B6CC9",
+        "keyboard_timeout" | "usb_cutoff" => "61EF69EA-865C-4BC3-A502-A0DEBA0CB531",
+        _ => return Err(ErrorKind::InvalidInput),
+    };
+    let path = wmi.join(guid);
+    let driver = fs::read_link(path.join("driver")).map_err(|e| e.kind())?;
+    if filename(&driver) != "tuxdeck_nitro" {
+        return Err(ErrorKind::NotFound);
+    }
+    let n = number(&path.join(key))?;
+    let value = match (key, n) {
+        (_, 0) => "Off".to_owned(),
+        ("charge_limit", 1) => "On".to_owned(),
+        ("keyboard_timeout", 30) => "30 seconds".to_owned(),
+        ("usb_cutoff", 10 | 20 | 30) => format!("{n}%"),
+        _ => return Err(ErrorKind::InvalidData),
+    };
+    Ok(format!("{value} · Firmware report, unverified"))
+}
+
 fn wmi_status(class: &Path, attribute: &str) -> Probe {
     for chip in children(&class.join("hwmon"))? {
         if read(&chip.join("name")).as_deref() != Ok("tuxdeck_nitro") {
             continue;
         }
         let n = number(&chip.join(attribute))?;
+        if matches!(attribute, "temp1_input" | "temp2_input") {
+            if !(1000..=125000).contains(&n) {
+                return Err(ErrorKind::InvalidData);
+            }
+            return Ok(format!("{} °C · WMI", n / 1000));
+        }
         if matches!(attribute, "pwm1_enable" | "pwm2_enable") {
             return match n {
                 0 => Ok("Full speed".into()),
@@ -132,6 +160,9 @@ fn wmi_status(class: &Path, attribute: &str) -> Probe {
         }
         if n >= u32::from(u16::MAX) {
             return Err(ErrorKind::InvalidData);
+        }
+        if n == 0 {
+            return Ok("0 RPM reported · Rotation unconfirmed".into());
         }
         return Ok(format!("{n} RPM · WMI"));
     }
@@ -160,6 +191,19 @@ fn keyboard(class: &Path, color: bool) -> Probe {
     }
     Err(ErrorKind::NotFound)
 }
+// A charge type describes the driver's policy, never a numeric threshold.
+fn charge_type(class: &Path) -> Probe {
+    let mut batteries = children(&class.join("power_supply"))?
+        .into_iter()
+        .filter(|path| read(&path.join("type")).as_deref() == Ok("Battery"));
+    let battery = batteries.next().ok_or(ErrorKind::NotFound)?;
+    if batteries.next().is_some() {
+        return Err(ErrorKind::InvalidData);
+    }
+    let policy = read(&battery.join("charge_type"))?;
+    Ok(format!("{} · {policy}", filename(&battery)))
+}
+
 fn platform_profile(sys: &Path) -> Probe {
     match read(&sys.join("firmware/acpi/platform_profile")) {
         Err(ErrorKind::NotFound) => {}
@@ -223,11 +267,36 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
             (Feature::NitroGpuMode, "pwm2_enable"),
             (Feature::NitroCpuDuty, "pwm1"),
             (Feature::NitroGpuDuty, "pwm2"),
+            (Feature::NitroCpuTemp, "temp1_input"),
+            (Feature::NitroGpuTemp, "temp2_input"),
+            (Feature::NitroCharge, "charge_limit"),
+            (Feature::NitroTimeout, "keyboard_timeout"),
+            (Feature::NitroUsb, "usb_cutoff"),
             (Feature::NitroKeyboard, "keyboard_level"),
         ] {
-            let mut item = capability(feature, wmi_status(&class, key));
-            if item.access == Access::Unavailable {
-                item.detail = "Optional read-only WMI sensor unavailable".into();
+            let result = match feature {
+                Feature::NitroCharge | Feature::NitroTimeout | Feature::NitroUsb => {
+                    peripheral(&wmi, key)
+                }
+                _ => wmi_status(&class, key),
+            };
+            let mut item = capability(feature, result);
+            match item.access {
+                Access::Unavailable if !sys.join("module/tuxdeck_nitro").is_dir() => {
+                    item.detail = "The optional tuxdeck_nitro sensor driver is not loaded".into();
+                }
+                Access::Unavailable => {
+                    item.detail = "The sensor driver did not expose this channel".into()
+                }
+                Access::Error(_) if feature == Feature::NitroTimeout => {
+                    item.detail = "The firmware did not return a recognized keyboard timeout. No change was made.".into();
+                }
+                Access::ReadOnly
+                    if matches!(feature, Feature::NitroCpuDuty | Feature::NitroGpuDuty) =>
+                {
+                    item.detail.push_str(" · May be inactive in automatic mode");
+                }
+                _ => {}
             }
             s.capabilities.push(item);
         }
@@ -236,6 +305,7 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
         (Feature::CoolingState, cooling(&class)),
         (Feature::AcpiFanSpeed, acpi_fans(sys)),
         (Feature::FanMode, pwm(&class)),
+        (Feature::ChargeType, charge_type(&class)),
         (
             Feature::ChargeStart,
             attribute(
@@ -256,12 +326,18 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
     ] {
         s.capabilities.push(capability(feature, result));
     }
+    if s.capabilities
+        .iter()
+        .any(|cap| cap.feature == Feature::NitroUsb && cap.access == Access::ReadOnly)
+    {
+        return;
+    }
     // USB enumeration and runtime power policies cannot establish S5 charging.
     s.capabilities.push(Capability {
         feature: Feature::UsbCharging,
         access: Access::Unavailable,
         verification: Verification::Unverified,
-        detail: "No documented power-off charging interface for this firmware".into(),
+        detail: "Power-off charging behavior has not been physically verified".into(),
     });
 }
 
@@ -367,6 +443,22 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn peripheral_requires_adapter_and_known_value() -> io::Result<()> {
+        let t = Tree::new("nitro-charge")?;
+        let dir = t.0.join("79772EC5-04B1-4BFD-843C-61E7F77B6CC9");
+        fs::create_dir(&dir)?;
+        fs::write(dir.join("charge_limit"), "1")?;
+        assert!(peripheral(&t.0, "charge_limit").is_err());
+        symlink("../../drivers/tuxdeck_nitro", dir.join("driver"))?;
+        assert!(peripheral(&t.0, "charge_limit").is_ok());
+        fs::write(dir.join("charge_limit"), "2")?;
+        assert_eq!(
+            peripheral(&t.0, "charge_limit"),
+            Err(ErrorKind::InvalidData)
+        );
+        Ok(())
+    }
+    #[test]
     fn wmi_sensor_values_stay_separate() -> io::Result<()> {
         let t = Tree::new("wmi-status")?;
         t.populate(&[
@@ -392,7 +484,10 @@ mod tests {
             Ok("50% · Reported setting")
         );
         assert_eq!(wmi_status(&t.0, "pwm2"), Err(ErrorKind::InvalidData));
-        assert_eq!(wmi_status(&t.0, "fan2_input").as_deref(), Ok("0 RPM · WMI"));
+        assert_eq!(
+            wmi_status(&t.0, "fan2_input").as_deref(),
+            Ok("0 RPM reported · Rotation unconfirmed")
+        );
         t.populate(&[
             ("hwmon/hwmon1/fan2_input", "65535"),
             ("hwmon/hwmon1/keyboard_level", "101"),
@@ -428,6 +523,7 @@ mod tests {
             ("class/thermal/cooling_device0/cur_state", "0"),
             ("class/hwmon/hwmon0/pwm1_enable", "2"),
             ("class/power_supply/BAT0/type", "Battery"),
+            ("class/power_supply/BAT0/charge_type", "Long Life"),
             ("class/power_supply/BAT0/charge_control_end_threshold", "80"),
             ("class/leds/input1::capslock/brightness", "1"),
             ("class/leds/acer::kbd_backlight/brightness", "1"),
@@ -443,6 +539,7 @@ mod tests {
         for feature in [
             Feature::CoolingState,
             Feature::FanMode,
+            Feature::ChargeType,
             Feature::ChargeEnd,
             Feature::KeyboardLight,
             Feature::PlatformProfile,

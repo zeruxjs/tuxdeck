@@ -37,6 +37,8 @@ struct Fixture {
     fail_once: AtomicBool,
     allow: AtomicBool,
     pending: AtomicBool,
+    managed: AtomicBool,
+    wrong_unit: AtomicBool,
     writes: AtomicU32,
 }
 struct Mock(DBusConnection, Arc<Fixture>);
@@ -85,10 +87,20 @@ fn mocks(bus: &DBusConnection, fixture: &Arc<Fixture>, caller: &str) -> Result<(
     let interfaces = gio::DBusNodeInfo::for_xml(
         r#"<node>
  <interface name="org.freedesktop.login1.Manager">
+ <method name="GetUser"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
  <method name="GetSessionByPID"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
+ <property name="PreparingForShutdown" type="b" access="read"/>
  <property name="PreparingForSleep" type="b" access="read"/>
  </interface>
+ <interface name="org.freedesktop.login1.User">
+ <property name="Display" type="(so)" access="read"/>
+ </interface>
+ <interface name="org.freedesktop.systemd1.Manager">
+ <method name="GetUnitByPID"><arg type="u" direction="in"/><arg type="o" direction="out"/></method>
+ </interface>
  <interface name="org.freedesktop.login1.Session">
+ <property name="Class" type="s" access="read"/>
+ <property name="Seat" type="(so)" access="read"/>
  <property name="User" type="(uo)" access="read"/>
  <property name="Active" type="b" access="read"/>
  <property name="Remote" type="b" access="read"/>
@@ -108,12 +120,43 @@ fn mocks(bus: &DBusConnection, fixture: &Arc<Fixture>, caller: &str) -> Result<(
             .lookup_interface(name)
             .ok_or("missing mock interface")
     };
+    let f = fixture.clone();
+    let manager = ObjectPath::try_from(format!(
+        "/org/freedesktop/systemd1/unit/user_40{uid}_2eservice"
+    ))?;
+    let invalid = ObjectPath::try_from("/wrong")?;
+    bus.register_object(
+        "/org/freedesktop/systemd1",
+        &info("org.freedesktop.systemd1.Manager")?,
+    )
+    .method_call(move |_, _, _, _, _, _, reply| {
+        let unit = if f.wrong_unit.load(Ordering::SeqCst) {
+            invalid.clone()
+        } else {
+            manager.clone()
+        };
+        reply.return_value(Some(&(unit,).to_variant()));
+    })
+    .build()?;
+    let display = path.clone();
+    bus.register_object("/user", &info("org.freedesktop.login1.User")?)
+        .property(move |_, _, _, _, _| ("test", display.clone()).to_variant())
+        .build()?;
+    let f = fixture.clone();
+    let user_path = user.clone();
+    let seat = ObjectPath::try_from("/seat")?;
     bus.register_object(
         "/org/freedesktop/login1",
         &info("org.freedesktop.login1.Manager")?,
     )
-    .method_call(move |_, _, _, _, _, _, reply| {
-        reply.return_value(Some(&(path.clone(),).to_variant()))
+    .method_call(move |_, _, _, _, method, _, reply| {
+        if method == "GetUser" {
+            reply.return_value(Some(&(user_path.clone(),).to_variant()))
+        } else if f.managed.load(Ordering::SeqCst) {
+            reply.return_dbus_error("org.freedesktop.login1.NoSessionForPID", "manager scope")
+        } else {
+            reply.return_value(Some(&(path.clone(),).to_variant()))
+        }
     })
     .property(|_, _, _, _, _| false.to_variant())
     .build()?;
@@ -125,6 +168,8 @@ fn mocks(bus: &DBusConnection, fixture: &Arc<Fixture>, caller: &str) -> Result<(
     .property(move |_, _, _, _, name| match name {
         "User" => (uid, user.clone()).to_variant(),
         "Type" => "wayland".to_variant(),
+        "Class" => "user".to_variant(),
+        "Seat" => ("seat0", seat.clone()).to_variant(),
         "Active" => true.to_variant(),
         _ => false.to_variant(),
     })
@@ -170,6 +215,7 @@ fn mocks(bus: &DBusConnection, fixture: &Arc<Fixture>, caller: &str) -> Result<(
         });
     })
     .build()?;
+    ipc::claim(bus, "org.freedesktop.systemd1")?;
     ipc::claim(bus, "org.freedesktop.login1")?;
     ipc::claim(bus, "org.freedesktop.PolicyKit1")?;
     Ok(())
@@ -206,7 +252,7 @@ fn private_bus_controls() -> Result<(), Failure> {
     );
     let _id = register(
         &service,
-        State::new(backend, Some("test-panel".into()), 100),
+        State::new(backend, Some("test-panel".into()), 100).with_probe(Some("test-panel".into())),
         sleep.clone(),
     )?;
     ipc::claim(&service, ipc::HARDWARE)?;
@@ -258,13 +304,13 @@ fn private_bus_controls() -> Result<(), Failure> {
                 assert_eq!(response, Ok(60));
                 assert_eq!(set(80, original.generation), Err(Error::Conflict));
                 let after = ipc::panel(&client)?;
-                let signal = |preparing: bool| -> Result<(), Failure> {
+                let signal = |event: &str, preparing: bool| -> Result<(), Failure> {
                     let old = sleep.load(Ordering::Acquire);
                     service.emit_signal(
                         None,
                         "/org/freedesktop/login1",
                         "org.freedesktop.login1.Manager",
-                        "PrepareForSleep",
+                        event,
                         Some(&(preparing,).to_variant()),
                     )?;
                     for _ in 0..200 {
@@ -275,9 +321,12 @@ fn private_bus_controls() -> Result<(), Failure> {
                     }
                     Err("sleep signal not received".into())
                 };
-                signal(true)?;
+                signal("PrepareForSleep", true)?;
                 assert!(matches!(ipc::panel(&client), Err(Error::Conflict)));
-                signal(false)?;
+                signal("PrepareForShutdown", true)?;
+                signal("PrepareForSleep", false)?;
+                assert!(matches!(ipc::panel(&client), Err(Error::Conflict)));
+                signal("PrepareForShutdown", false)?;
                 assert_eq!(set(80, after.generation), Err(Error::Conflict));
                 let resumed = ipc::panel(&client)?;
                 assert_eq!(resumed.percent, 60);
@@ -285,6 +334,26 @@ fn private_bus_controls() -> Result<(), Failure> {
                 assert_eq!(set(70, resumed.generation), Err(Error::Failed));
                 assert_eq!(fixture.level.load(Ordering::SeqCst), 600);
                 assert_eq!(fixture.writes.load(Ordering::SeqCst), 3);
+                std::thread::sleep(Duration::from_millis(1050));
+                fixture.managed.store(true, Ordering::SeqCst);
+                fixture.wrong_unit.store(true, Ordering::SeqCst);
+                let before = ipc::panel(&client)?;
+                assert_eq!(
+                    ipc::test_panel(&client, before.generation),
+                    Err(Error::Denied)
+                );
+                assert_eq!(fixture.writes.load(Ordering::SeqCst), 3);
+                fixture.wrong_unit.store(false, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(1050));
+                assert_eq!(ipc::test_panel(&client, before.generation)?, 60);
+                assert_eq!(fixture.level.load(Ordering::SeqCst), 600);
+                assert_eq!(fixture.writes.load(Ordering::SeqCst), 5);
+                // An approved request for the rounded display value must never write.
+                fixture.level.store(603, Ordering::SeqCst);
+                let unchanged = ipc::panel(&client)?;
+                assert_eq!(set(60, unchanged.generation), Ok(60));
+                assert_eq!(fixture.level.load(Ordering::SeqCst), 603);
+                assert_eq!(fixture.writes.load(Ordering::SeqCst), 5);
                 // Disconnect while the authority is deciding. Even a positive
                 // answer may no longer be used on behalf of that unique name.
                 std::thread::sleep(Duration::from_millis(1050));
@@ -304,7 +373,7 @@ fn private_bus_controls() -> Result<(), Failure> {
                 })?;
                 std::thread::sleep(Duration::from_millis(400));
                 assert_eq!(ipc::panel(&other)?.percent, 60);
-                assert_eq!(fixture.writes.load(Ordering::SeqCst), 3);
+                assert_eq!(fixture.writes.load(Ordering::SeqCst), 5);
                 Ok(())
             };
             check().map_err(|e| e.to_string())

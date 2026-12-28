@@ -35,5 +35,4 @@ The exact DMI pair selects an extra read-only probe. It cannot select a
 writer. Linux gathers independent thermal, hwmon, LED, power supply and
 CPU policy evidence in the existing discovery worker. The hardware crate
 classifies reference matches separately from per-feature access. The core
-report feeds both the CLI and the conditional Nitro page. The daemon and
-its D-Bus schema are unchanged. Unknown models retain the generic provider.
+report feeds both the CLI and the conditional Nitro page. The daemon exposes no OEM write method. Unknown models retain the generic provider.

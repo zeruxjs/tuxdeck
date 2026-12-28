@@ -6,6 +6,15 @@ Build a comprehensive native Linux control center
 combining hardware, system, productivity, connectivity
 and automation capabilities into one cohesive application.
 
+## Current hardware scope
+
+Acer Nitro 5 AN515-56 is the sole OEM target. Detect board, graphics,
+keyboard and firmware variants independently. Preserve generic Linux
+capabilities. Other manufacturers are reserved for community contributors
+with direct access to the target hardware. Gate each control on its own
+physical verification and recovery record. Prioritize deployable services
+and this device over all later work.
+
 ## Hardware management
 
 - Automatic hardware and capability detection.
@@ -254,9 +263,8 @@ Phase 4:
 - Model-specific hardware profiles.
 - Document required physical tests.
 
-Phase 5:
-- Expand OEM support.
-- ASUS, Lenovo, Dell, HP, MSI and others.
+Phase 5 (deferred):
+- Community contributions with physical test evidence per device.
 
 Phase 6:
 - Clipboard and productivity tools.

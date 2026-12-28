@@ -1,4 +1,4 @@
-//! Standard UPower interfaces only. Never accept application-provided object paths.
+//! Standard UPower changes and read-only OEM evidence. Never accept application-provided object paths.
 use gio::{
     DBusConnection,
     glib::{Variant, variant::ObjectPath},
@@ -132,6 +132,41 @@ fn read(b: &DBusConnection, control: Control) -> Result<Setting> {
 pub fn status(control: Control) -> Result<Setting> {
     read(&bus()?, control)
 }
+/// Read-only firmware reports never contain a UPower write capability.
+pub enum Inspection {
+    Editable(Setting),
+    Report(String),
+}
+
+/// Run off the main thread. Only fall back when UPower has no control.
+pub fn inspect(control: Control) -> Result<Inspection> {
+    match status(control) {
+        Ok(s) => Ok(Inspection::Editable(s)),
+        Err(Error::Unavailable) => {
+            let feature = match control {
+                Control::Keyboard => crate::Feature::NitroKeyboard,
+                Control::ChargeLimit => crate::Feature::NitroCharge,
+            };
+            let report = crate::discover()
+                .snapshot
+                .capabilities
+                .into_iter()
+                .find(|c| c.feature == feature && c.access == crate::Access::ReadOnly)
+                .ok_or(Error::Unavailable)?;
+            let hint = match control {
+                Control::Keyboard => {
+                    "Fn+F9 dims and Fn+F10 brightens on the marked keys. Refresh to read the level."
+                }
+                Control::ChargeLimit => {
+                    "Read-only. A safe charge-limit change has not been verified."
+                }
+            };
+            Ok(Inspection::Report(format!("{} · {hint}", report.detail)))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn validate(before: &Setting, current: &Setting, target: u32) -> Result<()> {
     if before != current {
         return Err(Error::Changed);

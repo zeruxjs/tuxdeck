@@ -68,3 +68,17 @@ existing policy. Recheck the snapshot and target before setting, then read
 back. These checks cannot make separate D-Bus calls atomic. After timeout or
 unconfirmed readback, refresh state before another change. Never retry a
 write automatically or fall back to raw firmware access.
+
+## Service activation and probe
+
+The [service package](../development/services.md) is local and unsigned.
+Review the exact source and resulting package before privileged installation.
+No root build or helper shell is needed. On this system desktop applications
+can live inside user@UID.service. The additional session resolution described
+in [services](../architecture/services.md) requires a verified manager unit,
+an active seated display and a fresh authorization for the original sender.
+Manager membership alone cannot establish physical user presence.
+No inactive grant is permitted. The test method takes only a generation.
+Service termination mid-probe can leave the panel brighter. Recovery uses
+the desktop brightness keys. A stale panel, sleep or shutdown signal blocks
+compensation. This logic must never be reused as a cooling watchdog.

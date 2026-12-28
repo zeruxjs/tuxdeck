@@ -64,8 +64,14 @@ pub enum Feature {
     NitroGpuMode,
     NitroCpuDuty,
     NitroGpuDuty,
+    NitroCpuTemp,
+    NitroGpuTemp,
+    NitroCharge,
+    NitroTimeout,
+    NitroUsb,
     NitroKeyboard,
     FanMode,
+    ChargeType,
     ChargeStart,
     ChargeEnd,
     KeyboardLight,
@@ -85,10 +91,16 @@ impl Feature {
                 | Self::NitroGpuMode
                 | Self::NitroCpuDuty
                 | Self::NitroGpuDuty
+                | Self::NitroCpuTemp
+                | Self::NitroGpuTemp
+                | Self::NitroCharge
+                | Self::NitroTimeout
+                | Self::NitroUsb
                 | Self::NitroKeyboard
                 | Self::CoolingState
                 | Self::AcpiFanSpeed
                 | Self::FanMode
+                | Self::ChargeType
                 | Self::ChargeStart
                 | Self::ChargeEnd
                 | Self::KeyboardLight
@@ -111,10 +123,16 @@ impl Feature {
             Self::NitroGpuMode => "GPU fan mode",
             Self::NitroCpuDuty => "CPU fan duty",
             Self::NitroGpuDuty => "GPU fan duty",
+            Self::NitroCpuTemp => "CPU temperature",
+            Self::NitroGpuTemp => "GPU temperature",
+            Self::NitroCharge => "Firmware charge limit",
+            Self::NitroTimeout => "Keyboard timeout",
+            Self::NitroUsb => "USB charging cutoff",
             Self::NitroKeyboard => "Firmware keyboard level",
             Self::AcpiFanSpeed => "ACPI fan speed feedback",
             Self::CoolingState => "Thermal cooling states",
             Self::FanMode => "Fan PWM mode",
+            Self::ChargeType => "Battery charge type",
             Self::ChargeStart => "Charge start threshold",
             Self::ChargeEnd => "Charge limit",
             Self::KeyboardLight => "Keyboard backlight",

@@ -4,6 +4,9 @@ After=dbus.service systemd-logind.service
 
 [Service]
 Type=dbus
+Restart=on-failure
+RestartSec=2s
+UMask=0077
 BusName=io.github.tuxdeck.Hardware1
 ExecStart=/usr/libexec/tuxdeck-daemon
 User=root

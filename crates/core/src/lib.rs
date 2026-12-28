@@ -100,6 +100,15 @@ pub mod controls {
     pub fn panel() -> Result<Panel> {
         ipc::panel(&ipc::system_bus()?)
     }
+    pub fn test_panel() -> Result<u32> {
+        let bus = ipc::system_bus()?;
+        let before = ipc::panel(&bus)?;
+        let restored = ipc::test_panel(&bus, before.generation)?;
+        if restored != before.percent || ipc::panel(&bus)?.percent != restored {
+            return Err(Error::RecoveryFailed);
+        }
+        Ok(restored)
+    }
     pub fn apply(panel: Panel, requested: Percent) -> Result<u32> {
         if !panel.enabled {
             return Err(Error::Unsupported);

@@ -31,13 +31,13 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Invalid => "Expected brightness between 5 and 100 percent",
-            Self::Denied => "Authorization denied or session inactive",
-            Self::Conflict => "Panel changed or system is sleeping; refresh before retrying",
+            Self::Denied => "Unlock the local Wayland session and approve the administrator prompt. Check the Polkit agent if no prompt appears.",
+            Self::Conflict => "Unlock the screen and wait for panel brightness to settle. Refresh before retrying.",
             Self::Unsupported => "No verified panel is enabled",
             Self::Busy => "Another request is active or rate limited",
             Self::Failed => "Operation could not be verified",
-            Self::Unavailable => "Service unavailable or request timed out",
-            Self::RecoveryFailed => "Panel state uncertain; check brightness locally",
+            Self::Unavailable => "Check that tuxdeck-services is installed and D-Bus is running. Refresh before retrying a timed-out request.",
+            Self::RecoveryFailed => "Panel state uncertain. Check the display and use the brightness keys if necessary.",
         })
     }
 }
@@ -147,6 +147,15 @@ pub fn panel(bus: &DBusConnection) -> Result<Panel> {
         enabled,
     })
 }
+/// Request the separately enrolled probe. No raw value or device name crosses IPC.
+pub fn test_panel(bus: &DBusConnection, generation: u64) -> Result<u32> {
+    request(bus, "TestPanel", (generation,).to_variant())?
+        .get::<(u32,)>()
+        .map(|v| v.0)
+        .filter(|v| *v <= 100)
+        .ok_or(Error::Failed)
+}
+
 pub fn set_panel(bus: &DBusConnection, value: Percent, generation: u64) -> Result<u32> {
     request(
         bus,

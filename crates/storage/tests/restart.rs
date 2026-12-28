@@ -5,9 +5,13 @@ use tuxdeck_storage::Theme;
 fn theme_survives_restart() -> io::Result<()> {
     // Isolate XDG settings and avoid mutating the test runner's environment.
     match env::var("TUXDECK_TEST_THEME_STEP").as_deref() {
-        Ok("save") => return Theme::Light.save(),
+        Ok("save") => {
+            Theme::Light.save()?;
+            return tuxdeck_storage::save_curve([45, 65, 90]);
+        }
         Ok("load") => {
             assert_eq!(Theme::load()?, Theme::Light);
+            assert_eq!(tuxdeck_storage::load_curve()?, Some([45, 65, 90]));
             return Ok(());
         }
         _ => {}

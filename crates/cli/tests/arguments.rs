@@ -3,6 +3,7 @@ use std::process::Command;
 fn rejects_unknown_operations() -> std::io::Result<()> {
     for args in [
         vec!["write"],
+        vec!["test-panel", "99"],
         vec!["discover", "extra"],
         vec!["--help", "extra"],
         vec!["brightness", "50", "other"],

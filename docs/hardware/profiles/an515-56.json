@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "brand": "Acer",
+  "series": "Nitro 5",
+  "model": "AN515-56",
+  "board": "Scala_TLM",
+  "board_revision": "V1.10",
+  "bios": "V1.10",
+  "bios_date": "03/28/2024",
+  "ec": "1.7",
+  "kernel": "7.0.0-56-generic",
+  "graphics": [
+    "10de:1f9d",
+    "8086:9a49"
+  ],
+  "features": {
+    "fan_rpm": "observed",
+    "fan_control": "blocked",
+    "keyboard_level": "observed",
+    "panel": "roundtrip",
+    "power_profile": "roundtrip",
+    "charge_limit": "observed",
+    "usb_cutoff": "observed",
+    "keyboard_timeout": "unverified",
+    "rgb": "not_applicable",
+    "battery_health": "observed",
+    "fan_mode": "observed",
+    "fan_duty": "observed",
+    "temperature": "observed"
+  },
+  "keyboard": "single-color red"
+}

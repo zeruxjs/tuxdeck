@@ -86,3 +86,9 @@ On the Nitro page, refresh **Firmware sensors** to rescan after a driver
 change. Sensor availability depends on the matching kernel module. The
 [local package build](docs/development/validation.md) does not install or
 load a driver. Running the desktop as root is never required.
+
+See [Ubuntu service deployment](docs/development/services.md) for local
+builds and explicit enrollment. The [compatibility matrix](docs/hardware/compatibility.md)
+separates physical results from pending work. In Nitro, expand Live cooling
+graphs for on-demand sampling. Fan curve drafts are offline preferences.
+No service applies a draft. See [contributing](CONTRIBUTING.md).

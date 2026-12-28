@@ -1,4 +1,4 @@
-//! Single non-sensitive preference in a private XDG configuration directory.
+//! Non-sensitive preferences in a private XDG configuration directory.
 use std::{
     env,
     fs::{self, DirBuilder, File, OpenOptions},
@@ -62,27 +62,53 @@ impl Theme {
         self.write(&directory()?)
     }
     fn write(self, dir: &Path) -> io::Result<()> {
-        DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-        validate(dir, true)?;
-        let temp = dir.join(format!(".theme-{}", std::process::id()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temp)?;
         let value = match self {
             Self::System => "system",
             Self::Light => "light",
             Self::Dark => "dark",
         };
-        let result = file
-            .write_all(value.as_bytes())
-            .and_then(|_| fs::rename(&temp, dir.join("theme")));
-        if result.is_err() {
-            let _ = fs::remove_file(temp);
-        }
-        result
+        save_private(dir, "theme", value.as_bytes())
     }
+}
+
+/// Save an offline editor draft. No actuator reads these files.
+pub fn save_curve(values: [u8; 3]) -> io::Result<()> {
+    save_private(&directory()?, "curve-draft", &values)
+}
+
+pub fn load_curve() -> io::Result<Option<[u8; 3]>> {
+    let dir = directory()?;
+    let path = dir.join("curve-draft");
+    for (p, is_dir) in [(&dir, true), (&path, false)] {
+        match validate(p, is_dir) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        }
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?.take(4).read_to_end(&mut bytes)?;
+    bytes
+        .try_into()
+        .map(Some)
+        .map_err(|_| ErrorKind::InvalidData.into())
+}
+
+fn save_private(dir: &Path, name: &str, value: &[u8]) -> io::Result<()> {
+    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    validate(dir, true)?;
+    let temp = dir.join(format!(".{name}-{}", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    let result = file
+        .write_all(value)
+        .and_then(|_| fs::rename(&temp, dir.join(name)));
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result
 }
 
 #[cfg(test)]

@@ -15,9 +15,11 @@
 #define FAN_DUTY_STATUS 17
 #define KEYBOARD_STATUS 21
 
+static DEFINE_MUTEX(query_lock);
+
 struct nitro {
 	struct wmi_device *wdev;
-	struct mutex lock;
+
 };
 
 static bool reference_machine(void)
@@ -51,7 +53,7 @@ static int query(struct nitro *n, u8 method, u8 sensor, u8 reply[static 16])
 	/* Linux acer-wmi uses different selectors for behavior and duty. */
 	switch (method) {
 	case SYS_INFO:
-		if (sensor && sensor != 2 && sensor != 6)
+		if (sensor && sensor != 1 && sensor != 2 && sensor != 6 && sensor != 10)
 			return -EINVAL;
 		payload[0] = !!sensor;
 		payload[1] = sensor;
@@ -70,7 +72,7 @@ static int query(struct nitro *n, u8 method, u8 sensor, u8 reply[static 16])
 	default:
 		return -EOPNOTSUPP;
 	}
-	mutex_lock(&n->lock);
+	mutex_lock(&query_lock);
 	err = wmidev_invoke_method(n->wdev, 0, method, &in, &out);
 	if (!err) {
 		if (out.length != size || !out.data || *(u8 *)out.data)
@@ -79,7 +81,7 @@ static int query(struct nitro *n, u8 method, u8 sensor, u8 reply[static 16])
 			memcpy(reply, out.data, size);
 		kfree(out.data);
 	}
-	mutex_unlock(&n->lock);
+	mutex_unlock(&query_lock);
 	return err;
 }
 
@@ -92,6 +94,18 @@ static int fan_read(struct device *dev, enum hwmon_sensor_types type,
 
 	if (channel < 0 || channel > 1)
 		return -EOPNOTSUPP;
+	if (type == hwmon_temp && attr == hwmon_temp_input) {
+		u16 degrees;
+
+		err = query(n, SYS_INFO, channel ? 10 : 1, reply);
+		if (err)
+			return err;
+		degrees = get_unaligned_le16(reply + 1);
+		if (!degrees || degrees > 125)
+			return -ENODATA;
+		*value = degrees * 1000;
+		return 0;
+	}
 	if (type == hwmon_pwm && attr == hwmon_pwm_enable) {
 		err = query(n, FAN_MODE_STATUS, channel, reply);
 		if (err)
@@ -125,7 +139,9 @@ static int fan_read(struct device *dev, enum hwmon_sensor_types type,
 static int fan_label(struct device *dev, enum hwmon_sensor_types type,
 		     u32 attr, int channel, const char **value)
 {
-	if (type != hwmon_fan || attr != hwmon_fan_label || channel < 0 || channel > 1)
+	if (channel < 0 || channel > 1 ||
+	    !((type == hwmon_fan && attr == hwmon_fan_label) ||
+	      (type == hwmon_temp && attr == hwmon_temp_label)))
 		return -EOPNOTSUPP;
 	*value = channel ? "GPU" : "CPU";
 	return 0;
@@ -155,6 +171,8 @@ static const struct hwmon_ops ops = {
 };
 
 static const struct hwmon_channel_info * const channels[] = {
+	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT | HWMON_T_LABEL,
+				HWMON_T_INPUT | HWMON_T_LABEL),
 	HWMON_CHANNEL_INFO(pwm, HWMON_PWM_ENABLE | HWMON_PWM_INPUT,
 				HWMON_PWM_ENABLE | HWMON_PWM_INPUT),
 	HWMON_CHANNEL_INFO(fan, HWMON_F_INPUT | HWMON_F_LABEL,
@@ -162,6 +180,80 @@ static const struct hwmon_channel_info * const channels[] = {
 	NULL
 };
 static const struct hwmon_chip_info chip = { .ops = &ops, .info = channels };
+
+/* Different WMI objects reuse method numbers. Never use the BH command
+ * set on AA or BE. These callbacks are attached only to their own device.
+ */
+static int peripheral_read(struct device *dev, bool battery, u64 selector, u64 *value)
+{
+	__le64 data = cpu_to_le64(selector);
+	const struct wmi_buffer input = { .length = battery ? 4 : 8, .data = &data };
+	struct wmi_buffer output = {};
+	int err;
+
+	mutex_lock(&query_lock);
+	err = wmidev_invoke_method(to_wmi_device(dev), 0, battery ? 20 : 2, &input, &output);
+	if (!err) {
+		if (!output.data || output.length != 8)
+			err = -EIO;
+		else
+			*value = get_unaligned_le64(output.data);
+		kfree(output.data);
+	}
+	mutex_unlock(&query_lock);
+	return err;
+}
+
+static ssize_t charge_limit_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	u64 value;
+	int err = peripheral_read(dev, true, 0x101, &value);
+
+	if (err)
+		return err;
+	if (!(value & BIT(0)) || (value & 0xffff00) || ((value >> 24) & 0xff) > 1)
+		return -ENODATA;
+	return sysfs_emit(buf, "%u\n", (unsigned int)((value >> 24) & 1));
+}
+static DEVICE_ATTR_RO(charge_limit);
+static struct attribute *battery_attrs[] = { &dev_attr_charge_limit.attr, NULL };
+ATTRIBUTE_GROUPS(battery);
+
+static ssize_t keyboard_timeout_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	u64 value;
+	int err = peripheral_read(dev, false, 0x88401, &value);
+
+	if (err)
+		return err;
+	if (value != 0x80000 && value != 0x1e0000080000ULL)
+		return -ENODATA;
+	return sysfs_emit(buf, "%u\n", value == 0x80000 ? 0 : 30);
+}
+static DEVICE_ATTR_RO(keyboard_timeout);
+
+static ssize_t usb_cutoff_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	u64 value;
+	int err = peripheral_read(dev, false, 4, &value);
+	unsigned int cutoff;
+
+	if (err)
+		return err;
+	switch (value) {
+	case 663296: cutoff = 0; break;
+	case 659200: cutoff = 10; break;
+	case 1314560: cutoff = 20; break;
+	case 1969920: cutoff = 30; break;
+	default: return -ENODATA;
+	}
+	return sysfs_emit(buf, "%u\n", cutoff);
+}
+static DEVICE_ATTR_RO(usb_cutoff);
+static struct attribute *settings_attrs[] = {
+	&dev_attr_keyboard_timeout.attr, &dev_attr_usb_cutoff.attr, NULL
+};
+ATTRIBUTE_GROUPS(settings);
 
 static int probe(struct wmi_device *wdev, const void *context)
 {
@@ -172,22 +264,30 @@ static int probe(struct wmi_device *wdev, const void *context)
 
 	if (!reference_machine() || wmidev_instance_count(wdev) != 1)
 		return -ENODEV;
+	if (context == battery_groups)
+		return devm_device_add_group(&wdev->dev, battery_groups[0]);
+	if (context == settings_groups)
+		return devm_device_add_group(&wdev->dev, settings_groups[0]);
 	n = devm_kzalloc(&wdev->dev, sizeof(*n), GFP_KERNEL);
 	if (!n)
 		return -ENOMEM;
 	n->wdev = wdev;
-	mutex_init(&n->lock);
 	err = query(n, SYS_INFO, 0, reply);
 	if (err)
 		return err;
-	if ((reply[3] & 0x22) != 0x22)
+	if ((get_unaligned_le16(reply + 3) & 0x223) != 0x223)
 		return -ENODEV;
 	hwmon = devm_hwmon_device_register_with_info(&wdev->dev,
 			"tuxdeck_nitro", n, &chip, nitro_groups);
 	return PTR_ERR_OR_ZERO(hwmon);
 }
 
-static const struct wmi_device_id ids[] = { { NITRO_GUID, NULL }, {} };
+static const struct wmi_device_id ids[] = {
+	{ NITRO_GUID, NULL },
+	{ "79772EC5-04B1-4BFD-843C-61E7F77B6CC9", battery_groups },
+	{ "61EF69EA-865C-4BC3-A502-A0DEBA0CB531", settings_groups },
+	{}
+};
 static struct wmi_driver nitro_driver = {
 	.driver.name = "tuxdeck_nitro",
 	.id_table = ids,

@@ -31,11 +31,18 @@ fn register<B: Backend + Send + 'static>(
             };
             let command = match method {
                 "GetPanel" => None,
+                "TestPanel" => match params.get::<(u64,)>() {
+                    Some((g,)) => Some((None, g)),
+                    None => {
+                        return reply
+                            .return_dbus_error(&Error::Invalid.name(), "Expected generation");
+                    }
+                },
                 "SetPanelBrightness" => match params
                     .get::<(u32, u64)>()
                     .and_then(|(p, g)| Some((Percent::new(p).ok()?, g)))
                 {
-                    Some(request) => Some(request),
+                    Some((p, g)) => Some((Some(p), g)),
                     None => {
                         return reply
                             .return_dbus_error(&Error::Invalid.name(), "Invalid brightness");
@@ -58,7 +65,10 @@ fn register<B: Backend + Send + 'static>(
                     let mut state = state.lock().map_err(|_| Error::Failed)?;
                     match command {
                         None => state.status(&sleep).map(|v| v.to_variant()),
-                        Some((p, g)) => state
+                        Some((None, g)) => state
+                            .test_panel(&sleep, &sender, g)
+                            .map(|value| (value,).to_variant()),
+                        Some((Some(p), g)) => state
                             .change(&sleep, &sender, p, g)
                             .map(|value| (value,).to_variant()),
                     }
@@ -75,43 +85,61 @@ fn register<B: Backend + Send + 'static>(
         .build()?)
 }
 
-// The low bit marks a sleep transition. Every signal also advances
+// The low bits mark sleep and shutdown independently. Every signal advances
 // the revision so a completed suspend/resume invalidates old snapshots.
-fn watch_sleep(bus: &gio::DBusConnection, epoch: Arc<AtomicU64>) -> gio::SignalSubscription {
-    bus.subscribe_to_signal(
-        Some("org.freedesktop.login1"),
-        Some("org.freedesktop.login1.Manager"),
-        Some("PrepareForSleep"),
-        Some("/org/freedesktop/login1"),
-        None,
-        gio::DBusSignalFlags::NONE,
-        move |event| {
-            if let Some((preparing,)) = event.parameters.get::<(bool,)>() {
-                epoch
-                    .try_update(Ordering::AcqRel, Ordering::Acquire, |v| {
-                        Some((v.wrapping_add(2) & !1) | u64::from(preparing))
-                    })
-                    .ok();
-            }
-        },
-    )
+fn watch_sleep(bus: &gio::DBusConnection, epoch: Arc<AtomicU64>) -> [gio::SignalSubscription; 2] {
+    [("PrepareForSleep", 1u64), ("PrepareForShutdown", 2u64)].map(|(signal, mask)| {
+        let epoch = epoch.clone();
+        bus.subscribe_to_signal(
+            Some("org.freedesktop.login1"),
+            Some("org.freedesktop.login1.Manager"),
+            Some(signal),
+            Some("/org/freedesktop/login1"),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |event| {
+                if let Some((preparing,)) = event.parameters.get::<(bool,)>() {
+                    epoch
+                        .try_update(Ordering::AcqRel, Ordering::Acquire, |v| {
+                            Some((v.wrapping_add(4) & !mask) | (u64::from(preparing) * mask))
+                        })
+                        .ok();
+                }
+            },
+        )
+    })
 }
 
 fn main() -> Result<(), Failure> {
-    let args: Vec<_> = std::env::args().skip(1).take(3).collect();
-    let enrolled = match args.as_slice() {
-        [] => None,
-        [flag, name] if flag == "--verified-panel" && !name.is_empty() && name.len() <= 64 => {
-            Some(name.clone())
+    let args: Vec<_> = std::env::args().skip(1).take(4).collect();
+    let (enrolled, probe, kernel) = match args.as_slice() {
+        [] => (None, None, None),
+        [flag, name, release]
+            if name == "intel_backlight" && !release.is_empty() && release.len() <= 128 =>
+        {
+            match flag.as_str() {
+                "--test-panel" => (None, Some(name.clone()), Some(release.clone())),
+                "--verified-panel" => (Some(name.clone()), None, Some(release.clone())),
+                _ => return Err("Unknown panel mode".into()),
+            }
         }
-        _ => return Err("usage: tuxdeck-daemon [--verified-panel NAME]".into()),
+        _ => {
+            return Err(
+                "usage: tuxdeck-daemon [--verified-panel|--test-panel intel_backlight KERNEL]"
+                    .into(),
+            );
+        }
     };
     let bus = ipc::system_bus()?;
     bus.set_exit_on_close(true);
     let sleep = Arc::new(AtomicU64::new(0));
     let _sub = watch_sleep(&bus, sleep.clone());
     let seed = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
-    let _id = register(&bus, State::new(Linux(bus.clone()), enrolled, seed), sleep)?;
+    let _id = register(
+        &bus,
+        State::new(Linux(bus.clone(), kernel), enrolled, seed).with_probe(probe),
+        sleep,
+    )?;
     ipc::claim(&bus, ipc::HARDWARE)?;
     glib::MainLoop::new(None, false).run();
     Ok(())

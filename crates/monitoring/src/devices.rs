@@ -35,6 +35,14 @@ fn gpu(frame: &mut Frame, dir: &Path, name: &str) {
     );
 }
 
+fn fan_note(rpm: bool, value: Option<f64>) -> String {
+    if rpm && value == Some(0.0) {
+        " · Rotation unconfirmed".into()
+    } else {
+        String::new()
+    }
+}
+
 fn sensors(frame: &mut Frame, dir: &Path) {
     let mut count = [0; 2];
     for dev in fs::read_dir(dir).into_iter().flatten().take(128).flatten() {
@@ -76,7 +84,13 @@ fn sensors(frame: &mut Frame, dir: &Path) {
                     .and_then(|v| v.trim().parse::<i64>().ok())
                     .filter(|v| i == 0 || *v >= 0)
                     .map(|v| v as f64 / scale);
-                frame.metric("Sensors", title.trim(), value, unit, String::new());
+                frame.metric(
+                    "Sensors",
+                    title.trim(),
+                    value,
+                    unit,
+                    fan_note(prefix == "fan", value),
+                );
                 count[i] += 1;
             }
         }
@@ -151,6 +165,52 @@ pub(super) fn collect(frame: &mut Frame) {
     }
 }
 
+/// Read only cooling channels. Avoid a process or device inventory on the Nitro page.
+pub fn cooling_frame() -> Frame {
+    let mut frame = Frame::default();
+    let paths = fs::read_dir("/sys/class/hwmon")
+        .into_iter()
+        .flatten()
+        .take(128)
+        .flatten();
+    for dev in paths {
+        let path = dev.path();
+        let Some(name) = read(path.join("name")) else {
+            continue;
+        };
+        let channels: &[(&str, &str)] = match name.trim() {
+            "tuxdeck_nitro" => &[
+                ("fan1", "CPU fan"),
+                ("fan2", "GPU fan"),
+                ("temp1", "CPU firmware"),
+                ("temp2", "GPU firmware"),
+            ],
+            "coretemp" => &[("temp1", "CPU package")],
+            _ => continue,
+        };
+        for &(id, title) in channels {
+            let rpm = id.starts_with("fan");
+            let value = number(path.join(format!("{id}_input")))
+                .filter(|&n| {
+                    if rpm {
+                        n < 65535
+                    } else {
+                        (1000..=125000).contains(&n)
+                    }
+                })
+                .map(|n| n as f64 / if rpm { 1. } else { 1000. });
+            frame.metric(
+                "Sensors",
+                title,
+                value,
+                if rpm { "RPM" } else { "°C" },
+                fan_note(rpm, value),
+            );
+        }
+    }
+    frame
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,12 +235,19 @@ mod tests {
             ("name", "fixture"),
             ("temp1_input", "45200"),
             ("fan1_input", "1200"),
+            ("fan2_input", "0"),
         ] {
             fs::write(hw.join(key), v)?;
         }
         sensors(&mut frame, &dir);
         assert!(frame.rows.iter().any(|r| r.value == Some(45.2)));
         assert!(frame.rows.iter().any(|r| r.value == Some(1200.)));
+        assert!(
+            frame
+                .rows
+                .iter()
+                .any(|r| r.value == Some(0.) && r.text.contains("Rotation unconfirmed"))
+        );
         fs::remove_dir_all(hw)?;
         let mut empty = Frame::default();
         sensors(&mut empty, &dir);

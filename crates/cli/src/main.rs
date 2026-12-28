@@ -124,7 +124,17 @@ fn peripheral(args: &[String]) -> io::Result<()> {
         (Control::ChargeLimit, Some("off")) => Some(0),
         _ => return Err(io::Error::other("Expected on or off")),
     };
-    let mut setting = peripherals::status(control).map_err(io::Error::other)?;
+    let mut setting = match peripherals::inspect(control).map_err(io::Error::other)? {
+        peripherals::Inspection::Editable(s) => s,
+        peripherals::Inspection::Report(message) if target.is_none() => {
+            return writeln!(io::stdout().lock(), "{}: {message}", args[0]);
+        }
+        peripherals::Inspection::Report(_) => {
+            return Err(io::Error::other(
+                "The firmware interface is read-only. No change was made.",
+            ));
+        }
+    };
     if let Some(value) = target {
         setting = peripherals::apply(&setting, value).map_err(io::Error::other)?;
     }
@@ -178,7 +188,7 @@ fn preview(spec: &str, temperatures: &str) -> io::Result<()> {
     Ok(())
 }
 fn main() -> ExitCode {
-    const USAGE: &str = "Usage: tuxdeck-cli [discover|monitor|session|fan-preview PLAN TEMPS|brightness [5..100]|keyboard [level]|charge-limit [on|off]|profile [power-saver|balanced|performance]]";
+    const USAGE: &str = "Usage: tuxdeck-cli [discover|monitor|session|fan-preview PLAN TEMPS|brightness [5..100]|test-panel|keyboard [level]|charge-limit [on|off]|profile [power-saver|balanced|performance]]";
     let args: Vec<_> = env::args_os()
         .skip(1)
         .take(4)
@@ -195,6 +205,9 @@ fn main() -> ExitCode {
         }
         [cmd] | [cmd, _] if cmd == "keyboard" || cmd == "charge-limit" => peripheral(&args),
         [cmd] | [cmd, _] if cmd == "profile" => profile(&args),
+        [cmd] if cmd == "test-panel" => tuxdeck_core::controls::test_panel()
+            .map_err(io::Error::other)
+            .and_then(|p| writeln!(io::stdout().lock(), "Panel test complete. Restored {p}%.")),
         [cmd] if cmd == "session" => control(&args),
         [cmd] | [cmd, _] if cmd == "brightness" => control(&args),
         _ => {

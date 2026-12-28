@@ -39,6 +39,58 @@ fn call(
     .map_err(|_| Error::Denied)
 }
 
+// Desktop applications launched by the user manager have no session scope.
+// Bind the kernel PID to its systemd unit and the manager's actual display.
+// Polkit still evaluates the original unique sender, never the user manager.
+fn managed_display(bus: &DBusConnection, pid: u32, uid: u32) -> Result<ObjectPath> {
+    let (unit,) = call(
+        bus,
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+        "GetUnitByPID",
+        (pid,).to_variant(),
+    )?
+    .get::<(ObjectPath,)>()
+    .ok_or(Error::Denied)?;
+    if unit.as_str() != format!("/org/freedesktop/systemd1/unit/user_40{uid}_2eservice") {
+        return Err(Error::Denied);
+    }
+    let (user,) = call(
+        bus,
+        LOGIN,
+        MANAGER,
+        "org.freedesktop.login1.Manager",
+        "GetUser",
+        (uid,).to_variant(),
+    )?
+    .get::<(ObjectPath,)>()
+    .ok_or(Error::Denied)?;
+    let (display,) = call(
+        bus,
+        LOGIN,
+        &user,
+        "org.freedesktop.DBus.Properties",
+        "Get",
+        ("org.freedesktop.login1.User", "Display").to_variant(),
+    )?
+    .get::<(Variant,)>()
+    .ok_or(Error::Denied)?;
+    let (id, path) = display.get::<(String, ObjectPath)>().ok_or(Error::Denied)?;
+    if id.is_empty() || !path.starts_with("/org/freedesktop/login1/session/") {
+        return Err(Error::Denied);
+    }
+    Ok(path)
+}
+
+fn local_display(props: &Properties) -> bool {
+    props.get("Class").and_then(Variant::str) == Some("user")
+        && props
+            .get("Seat")
+            .and_then(Variant::get::<(String, ObjectPath)>)
+            .is_some_and(|(seat, _)| !seat.is_empty())
+}
+
 fn identity(bus: &DBusConnection, sender: &str) -> Result<ObjectPath> {
     if !gio::dbus_is_unique_name(sender) {
         return Err(Error::Denied);
@@ -61,16 +113,26 @@ fn identity(bus: &DBusConnection, sender: &str) -> Result<ObjectPath> {
     if uid == 0 || pid == 0 {
         return Err(Error::Denied);
     }
-    let (path,) = call(
-        bus,
-        LOGIN,
+    let (path, managed) = match bus.call_sync(
+        Some(LOGIN),
         MANAGER,
         "org.freedesktop.login1.Manager",
         "GetSessionByPID",
-        (pid,).to_variant(),
-    )?
-    .get::<(ObjectPath,)>()
-    .ok_or(Error::Denied)?;
+        Some(&(pid,).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        1500,
+        gio::Cancellable::NONE,
+    ) {
+        Ok(reply) => (reply.get::<(ObjectPath,)>().ok_or(Error::Denied)?.0, false),
+        Err(e)
+            if gio::DBusError::remote_error(&e).as_deref()
+                == Some("org.freedesktop.login1.NoSessionForPID") =>
+        {
+            (managed_display(bus, pid, uid)?, true)
+        }
+        Err(_) => return Err(Error::Denied),
+    };
     let (props,) = call(
         bus,
         LOGIN,
@@ -81,21 +143,23 @@ fn identity(bus: &DBusConnection, sender: &str) -> Result<ObjectPath> {
     )?
     .get::<(Properties,)>()
     .ok_or(Error::Denied)?;
-    if !active(&props, uid) {
+    if !active(&props, uid) || (managed && !local_display(&props)) {
         return Err(Error::Denied);
     }
-    let (sleep,) = call(
-        bus,
-        LOGIN,
-        MANAGER,
-        "org.freedesktop.DBus.Properties",
-        "Get",
-        ("org.freedesktop.login1.Manager", "PreparingForSleep").to_variant(),
-    )?
-    .get::<(Variant,)>()
-    .ok_or(Error::Denied)?;
-    if sleep.get::<bool>() != Some(false) {
-        return Err(Error::Conflict);
+    for key in ["PreparingForSleep", "PreparingForShutdown"] {
+        let (sleep,) = call(
+            bus,
+            LOGIN,
+            MANAGER,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            ("org.freedesktop.login1.Manager", key).to_variant(),
+        )?
+        .get::<(Variant,)>()
+        .ok_or(Error::Denied)?;
+        if sleep.get::<bool>() != Some(false) {
+            return Err(Error::Conflict);
+        }
     }
     Ok(path)
 }
@@ -234,6 +298,13 @@ mod tests {
             ("Type".into(), "wayland".to_variant()),
         ]);
         assert!(active(&p, 1000));
+        assert!(!local_display(&p));
+        p.insert("Class".into(), "user".to_variant());
+        p.insert(
+            "Seat".into(),
+            ("seat0", ObjectPath::try_from("/seat")?).to_variant(),
+        );
+        assert!(local_display(&p));
         assert!(!active(&p, 1001));
         for key in ["Remote", "Active", "LockedHint"] {
             let mut other = p.clone();

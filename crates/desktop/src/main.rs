@@ -1,4 +1,5 @@
 mod controls;
+mod curve;
 mod monitor;
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent, adw, adw::prelude::*, gtk};
 use std::{env, fs, io, process::ExitCode};
@@ -246,8 +247,10 @@ impl App {
             for (key, value) in details {
                 row(&evidence, key, &value);
             }
-            controls::nitro_sensors(&panel, &report);
             controls::services(&panel);
+            monitor::cooling(&panel);
+            curve::install(&panel);
+            controls::nitro_sensors(&panel, &report);
             panel.append(&evidence);
             let interfaces = adw::PreferencesGroup::builder()
                 .title("Hardware interfaces")

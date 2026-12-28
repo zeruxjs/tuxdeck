@@ -76,11 +76,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "org.freedesktop.portal.Desktop",
         "portal",
     );
-    let system = ipc::system_bus().ok();
-    if let Some(system) = &system {
+    let system_bus = ipc::system_bus()?;
+    system_bus.set_exit_on_close(true);
+    {
+        let system = &system_bus;
         for (name, label) in [
             ("org.freedesktop.UPower", "upower"),
             ("org.freedesktop.login1", "logind"),
+            ("org.freedesktop.UPower.PowerProfiles", "power-profiles"),
             (ipc::HARDWARE, "hardware-service"),
         ] {
             watch(system, &bus, &features, name, label);

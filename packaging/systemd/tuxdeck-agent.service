@@ -4,6 +4,9 @@ PartOf=graphical-session.target
 
 [Service]
 Type=dbus
+Restart=on-failure
+RestartSec=2s
+UMask=0077
 BusName=io.github.tuxdeck.Session1
 ExecStart=/usr/libexec/tuxdeck-agent
 NoNewPrivileges=yes

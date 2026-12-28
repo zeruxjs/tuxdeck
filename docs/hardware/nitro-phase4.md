@@ -80,3 +80,116 @@ fan responses, determine whether stored duty is meaningful in automatic mode,
 and resolve the ec_sys conflict. A successful read does not establish the
 write format, safety bounds or rollback. Do not run the community script to
 perform these tests.
+
+## Local firmware metadata and expanded read-only adapter
+
+A later authenticated read provided SSDT12 and the Binary MOF on the same
+PNP0C14:00 device as BH, AA and BE. The FOMB data decompressed to 95,174
+bytes. Extracted strings name AcerGamingFunction and BatteryControl version
+2.81. They include Get/SetGamingFanBehavior, Get/SetGamingFanSpeed,
+Get/SetGamingFanTable, Get/SetGamingKBBacklight and battery health control.
+These are method declarations. They do not prove implementation, rollback,
+thermal safety or the installed keyboard type. No external code was run.
+
+- BH method 5 reports mask 0x0227. The local GGSI cases for 1, 2, 6 and 10
+  reference CTML, C1FR, G1FR and SKTC. Temperature readings of zero or
+  over 125 °C are rejected. Compare the CPU channel to coretemp and the GPU
+  channel to an independent driver reading before relying on either.
+- BH method 17 selects CPUF or GPUF using 1 or 4. Method 16 writes these
+  fields. Methods 14 and 15 delegate to WSMI. Neither a safe takeover
+  sequence nor automatic rollback on loss of ownership is established.
+- BH method 21 returns a global keyboard snapshot. Method 20 also mutates
+  PSEE, effects, speed, direction, color and KLES. A brightness-only setter
+  cannot safely be inferred from this read. Do not test zone selection by
+  writing KBBA. Confirm the physical keyboard layout first.
+- AA method 2 and BE method 20 also delegate to WSMI. The local tables
+  return eight-byte buffers for these queries. The adapter uses only the
+  fixed USB cutoff, keyboard timeout and battery status requests reviewed
+  against Linuwu-Sense. It rejects unrecognized replies. AA shares a GUID
+  with legacy acer-wmi operations. Check binding and rfkill before and after
+  a temporary trial. Do not unbind the system driver or force a match.
+- Each adapter revision requires a separate authorized temporary test.
+  Stop on a mismatched driver, unexpected device, communication error or
+  conflicting manager. Unload the temporary adapter and check its absence.
+  No module autoload, EC access, firmware writes or fan takeover are part
+  of the sensor test.
+
+The first trial used an earlier binary. Keep the exact module build,
+kernel and physical record
+together. Never reuse a verified status across firmware changes.
+
+## Physical follow-up on the expanded adapter, 2026-12-28
+
+One temporary load on Ubuntu 26.04.1, kernel 7.0.0-56-generic, matched
+the reference identity and bound the three previously unbound AA, BE and
+BH objects. After sampling, the adapter was unloaded. The four rfkill
+states remained enabled. No permanent driver installation or fan write.
+
+| Reading | Result | Interpretation |
+|---|---|---|
+| CPU and GPU fan modes | Both automatic, pwm1_enable and pwm2_enable both 2 | Current reports only. No mode transitions tested |
+| Duty | Both 128/255, about 50% | Stored setpoints. GPU RPM was zero, so duty cannot establish active speed |
+| Tachometers | CPU 1570–1578 RPM and GPU 0 RPM | GPU needs a spinning sample, channel isolation and load checks |
+| Temperature | CPU firmware 49–51 °C, coretemp 52–58 °C, GPU firmware and NVIDIA both 41 °C | Different CPU samples and sensors. NVIDIA reported 0% activity |
+| Keyboard | Level 100. Timeout read failed | Unknown timeout remains unavailable. No fallback value |
+| Charging | Charge limit reported off. USB cutoff reported 30% | No charging transition or shutdown USB measurement |
+
+Firmware-auto readback is the baseline for further investigation. It does
+not demonstrate that a change is safe or that automatic cooling can be
+restored. The ec_sys write parameter remained enabled at the time of this
+trial. No access to the raw controller was used.
+
+## Controlled load trial, 2026-12-28
+
+The owner identified a single-color red keyboard. No RGB effect support
+is claimed for this machine. This does not identify other keyboards by DMI.
+
+With explicit approval, ec_sys was unloaded at reference count zero. The
+existing /etc/modprobe.d/ec_sys.conf still requests write_support=1 on a
+future load. Check this conflict on every boot. No permanent change was made
+to that configuration. The expanded adapter was loaded temporarily on AC.
+All samples checked the AC connection and automatic mode on both channels.
+The monitor checked coretemp, both WMI temperatures, both RPM inputs and
+NVIDIA temperature. A missing input, mode change, conflict, loss of AC, CPU
+reading of 80 °C or GPU reading of 72 °C ended the trial. These limits
+apply to this experiment only.
+
+| Phase | Observations |
+|---|---|
+| Idle | CPU around 1590 RPM, GPU 0 RPM, NVIDIA 44 °C |
+| Single CPU worker, under ten seconds | CPU reached 2238 RPM and 79 °C firmware temperature. GPU channel stayed zero |
+| NVIDIA OpenCL compute, limited to 26 seconds | Up to 97% utilization. GPU firmware and NVIDIA reached 57 °C. CPU fan reached 2678 RPM. GPU fan channel remained zero |
+| Safety stop | CPU firmware reached 81 °C while coretemp was 76 °C. The supervisor stopped the GPU worker before its deadline. Adapter unloaded. Follow-up readings included coretemp 63 °C and NVIDIA 50 °C at 0% utilization |
+
+The guard responded to the hotter CPU reading. Never substitute a cooler
+sensor or extend the test to force fan spin. The second tachometer has no
+verified nonzero sample. Zero may indicate firmware policy, an inactive
+channel or a different physical layout. The CPU tachometer also rose under
+GPU load. Do not infer independent actuator mapping. The timeout attribute
+returned ENODATA, indicating no recognized timeout state. No test wrote fan
+duty, mode, lighting, battery or USB settings. The workload supervisor is
+not a production fan watchdog.
+
+## Battery driver cross-check
+
+The installed Ubuntu kernel has acer_wmi but no acer-wmi-battery module.
+The [upstream battery driver](https://github.com/torvalds/linux/blob/47c288728a64eb14e1a8f739bcb6309dcb0173e7/drivers/platform/x86/acer-wmi-battery.c)
+uses the same BE GUID, battery index, method 20 status query and health
+feature bit. Its DMI health list includes AN515-44, AN515-57 and AN515-58,
+but no AN515-56. It offers Standard and Long Life charge types, so Linux
+threshold attributes alone would miss that interface. Do not force the
+quirk, claim an 80% bound from a boolean or enable method 21 based only on
+the status reply. Check the actual driver and charge type independently
+when kernels change. A physical charge transition and restoration remain open.
+
+## Installed sensor package
+
+The owner approved installation of tuxdeck-nitro-sensors-7.0.0-56-generic
+and a manual load for this boot. The installed root-owned module matched
+the reviewed build. Both fan modes read automatic, CPU fan 2255 RPM,
+GPU channel 0 RPM, temperatures 52 and 47 °C at the first sample. All four
+rfkill states remained enabled. The module has no autoload alias. Kernel
+taint flags OE reflect out-of-tree and unsigned code until reboot.
+No Secure Boot changes were made. Do not load across a kernel mismatch.
+After reboot, sensor rows may be unavailable until a separate authorized
+load. Removal while monitoring should return unavailable status.
