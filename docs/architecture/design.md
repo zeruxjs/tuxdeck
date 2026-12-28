@@ -4,7 +4,8 @@
    which composes platform (Linux reads) with hardware (pure classification and
    capability types). Platform depends on hardware for the provider contract.
    Desktop also uses storage for appearance. Keep dependency arrows one-way.
-   No GUI, runtime, or optional service dependencies in the diagnostic CLI.
+   The CLI shares GIO for D-Bus but has no GTK or async runtime dependency.
+   Discovery and monitoring work without either TuxDeck service.
 2. Generic evidence survives failed OEM matching. Classify brand, series, model,
    board variant evidence and firmware separately. A board is not a retail SKU.
    Acer discovery may report WMI presence. Future control admission also requires
@@ -17,18 +18,22 @@
    maintenance adapt existing services. Automation consumes typed events.
    Connect is an optional client of the same restricted use cases. Keep feature
    crates independent via core orchestration and narrow domain interfaces.
-4. Planned IPC crate holds versioned signatures and errors only. Session agent
-   owns io.github.tuxdeck.Session1 at /io/github/tuxdeck/Session1 on the user bus
-   with GetFeatures() → as and FeaturesChanged(). System daemon owns
-   io.github.tuxdeck.Hardware1 at /io/github/tuxdeck/Hardware1 on the system bus.
-   Candidate SetPanelBrightness(u percent, t generation) → u applied rejects
-   stale generations and out-of-range values. Return named Denied, Conflict,
-   Unsupported, Busy or Failed errors. Prefer logind when sufficient. No raw
-   paths or command strings. Use systemd activation where available, otherwise
-   expose missing service status. Daemon links only IPC, security and required
-   hardware/platform code. Neither service is implemented.
+4. The [versioned IPC contracts](services.md) use GIO. The session agent
+   observes service presence. Clients contact the system service directly
+   so Polkit sees the real caller. The daemon links only GIO, IPC and
+   security. It delegates the one generic control to logind. No root
+   filesystem write, GTK dependency, OEM module or generic execution API.
 5. Wayland does not promise global clipboard history, source app identity,
    window enumeration, display modes or unrestricted input. Probe portal
    versions and grants per session. GNOME, Plasma and wlroots backends differ.
    Hide global actions on denial, disable history if required exclusions cannot
    be enforced. Use compositor-specific adapters only with documented APIs.
+
+## Acer discovery
+
+The exact DMI pair selects an extra read-only probe. It cannot select a
+writer. Linux gathers independent thermal, hwmon, LED, power supply and
+CPU policy evidence in the existing discovery worker. The hardware crate
+classifies reference matches separately from per-feature access. The core
+report feeds both the CLI and the conditional Nitro page. The daemon and
+its D-Bus schema are unchanged. Unknown models retain the generic provider.

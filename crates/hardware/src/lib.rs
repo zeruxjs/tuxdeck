@@ -56,8 +56,34 @@ pub enum Feature {
     Temperature,
     FanSpeed,
     FanControl,
+    CoolingState,
+    AcpiFanSpeed,
+    FanMode,
+    ChargeStart,
+    ChargeEnd,
+    KeyboardLight,
+    KeyboardColor,
+    UsbCharging,
+    PlatformProfile,
+    CpuPolicy,
 }
 impl Feature {
+    /// Keep the model-specific diagnostics separate from generic navigation.
+    pub fn is_nitro_diagnostic(self) -> bool {
+        matches!(
+            self,
+            Self::CoolingState
+                | Self::AcpiFanSpeed
+                | Self::FanMode
+                | Self::ChargeStart
+                | Self::ChargeEnd
+                | Self::KeyboardLight
+                | Self::KeyboardColor
+                | Self::UsbCharging
+                | Self::PlatformProfile
+                | Self::CpuPolicy
+        )
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Battery => "Battery charge",
@@ -65,6 +91,16 @@ impl Feature {
             Self::Temperature => "Temperature input",
             Self::FanSpeed => "Fan speed input",
             Self::FanControl => "Fan control",
+            Self::AcpiFanSpeed => "ACPI fan speed feedback",
+            Self::CoolingState => "Thermal cooling states",
+            Self::FanMode => "Fan PWM mode",
+            Self::ChargeStart => "Charge start threshold",
+            Self::ChargeEnd => "Charge limit",
+            Self::KeyboardLight => "Keyboard backlight",
+            Self::KeyboardColor => "Keyboard color channels",
+            Self::UsbCharging => "Power-off USB charging",
+            Self::PlatformProfile => "Platform performance profile",
+            Self::CpuPolicy => "CPU frequency policy",
         }
     }
 }
@@ -83,6 +119,9 @@ pub struct Snapshot {
     pub capabilities: Vec<Capability>,
     pub issues: Vec<(&'static str, ErrorKind)>,
     pub acer_wmi: bool,
+    pub nitro: Option<acer::Evidence>,
+    /// Enumerated USB devices excluding interfaces and root hubs.
+    pub usb_devices: Option<usize>,
 }
 
 pub trait Provider {
@@ -90,15 +129,7 @@ pub trait Provider {
     fn probe(&self) -> Snapshot;
 }
 
-/// Discovery only. A match never selects a firmware control profile.
-pub mod acer {
-    use super::*;
-    pub fn nitro(snapshot: &Snapshot) -> Option<(&'static str, &'static str)> {
-        let id = &snapshot.identity;
-        (id.brand.as_deref() == Some("Acer") && id.product.as_deref() == Some("Nitro AN515-56"))
-            .then_some(("Nitro", "AN515-56"))
-    }
-}
+pub mod acer;
 
 /// Fixture provider for consumers testing without Linux device access.
 pub struct Mock(pub Snapshot);

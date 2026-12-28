@@ -1,0 +1,30 @@
+[Unit]
+Description=TuxDeck panel service
+After=dbus.service systemd-logind.service
+
+[Service]
+Type=dbus
+BusName=io.github.tuxdeck.Hardware1
+ExecStart=/usr/libexec/tuxdeck-daemon
+User=root
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+TasksMax=16
+MemoryMax=64M
+TimeoutStopSec=5s

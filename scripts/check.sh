@@ -14,6 +14,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 echo "===== TESTS ====="
 cargo test --workspace --locked
+./scripts/check-ipc.sh
 
 echo "===== DEPENDENCY SECURITY ====="
 cargo deny check advisories sources

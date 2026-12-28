@@ -1,10 +1,14 @@
+mod controls;
+mod monitor;
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent, adw, adw::prelude::*, gtk};
 use std::{env, fs, io, process::ExitCode};
 use tuxdeck_core::{Access, Report};
 use tuxdeck_storage::Theme;
 
 struct App {
+    root: adw::ApplicationWindow,
     stack: gtk::Stack,
+    dashboard: gtk::Box,
     loading: gtk::Label,
 }
 #[derive(Debug)]
@@ -47,7 +51,7 @@ fn apply(theme: Theme) {
     });
 }
 
-fn settings(stack: &gtk::Stack, loaded: io::Result<Theme>) {
+fn settings(stack: &gtk::Stack, loaded: io::Result<Theme>) -> gtk::SearchEntry {
     let body = page(stack, "Settings");
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Search settings")
@@ -100,6 +104,49 @@ fn settings(stack: &gtk::Stack, loaded: io::Result<Theme>) {
             choice.set_sensitive(true);
         });
     });
+    search
+}
+
+fn navigation(root: &adw::ApplicationWindow, stack: &gtk::Stack, search: &gtk::SearchEntry) {
+    let actions = gtk::gio::SimpleActionGroup::new();
+    let shortcuts = gtk::ShortcutController::new();
+    shortcuts.set_propagation_phase(gtk::PropagationPhase::Capture);
+    for (name, key, page) in [
+        ("dashboard", gtk::gdk::Key::_1, "Dashboard"),
+        ("hardware", gtk::gdk::Key::_2, "Hardware"),
+        ("nitro", gtk::gdk::Key::_4, "Nitro"),
+        ("monitor", gtk::gdk::Key::_3, "Monitor"),
+        ("settings", gtk::gdk::Key::comma, "Settings"),
+        ("search", gtk::gdk::Key::f, "Settings"),
+    ] {
+        if stack.child_by_name(page).is_none() {
+            continue;
+        }
+        let action = gtk::gio::SimpleAction::new(name, None);
+        let stack = stack.downgrade();
+        let search = search.downgrade();
+        action.connect_activate(move |_, _| {
+            if let Some(stack) = stack.upgrade() {
+                stack.set_visible_child_name(page);
+                if name == "search"
+                    && let Some(entry) = search.upgrade()
+                {
+                    entry.grab_focus();
+                    entry.select_region(0, -1);
+                }
+            }
+        });
+        actions.add_action(&action);
+        shortcuts.add_shortcut(gtk::Shortcut::new(
+            Some(gtk::KeyvalTrigger::new(
+                key,
+                gtk::gdk::ModifierType::CONTROL_MASK,
+            )),
+            Some(gtk::NamedAction::new(&format!("nav.{name}"))),
+        ));
+    }
+    root.insert_action_group("nav", Some(&actions));
+    root.add_controller(shortcuts);
 }
 
 impl SimpleComponent for App {
@@ -119,9 +166,27 @@ impl SimpleComponent for App {
             .build()
     }
     fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
+        let model = Self::shell(root);
+        relm4::spawn_blocking(move || {
+            let _ = sender.input_sender().send(Message::Ready(
+                Box::new(tuxdeck_core::discover()),
+                Theme::load(),
+            ));
+        });
+        ComponentParts { model, widgets: () }
+    }
+
+    fn update(&mut self, Message::Ready(report, theme): Message, _: ComponentSender<Self>) {
+        self.render(*report, theme);
+    }
+}
+
+impl App {
+    fn shell(root: adw::ApplicationWindow) -> Self {
         let stack = gtk::Stack::builder().vexpand(true).build();
         let loading = gtk::Label::new(Some("Discovering hardware…"));
-        page(&stack, "Dashboard").append(&loading);
+        let dashboard = page(&stack, "Dashboard");
+        dashboard.append(&loading);
         let nav = gtk::StackSidebar::builder().stack(&stack).build();
         let split = adw::OverlaySplitView::builder()
             .sidebar(&nav)
@@ -148,6 +213,7 @@ impl SimpleComponent for App {
             adw::LengthUnit::Sp,
         ));
         narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+        narrow.add_setter(&split, "show-sidebar", Some(&false.to_value()));
         root.add_breakpoint(narrow);
         let weak = split.downgrade();
         stack.connect_visible_child_notify(move |_| {
@@ -157,26 +223,36 @@ impl SimpleComponent for App {
                 view.set_show_sidebar(false);
             }
         });
-        relm4::spawn_blocking(move || {
-            let _ = sender.input_sender().send(Message::Ready(
-                Box::new(tuxdeck_core::discover()),
-                Theme::load(),
-            ));
-        });
-        ComponentParts {
-            model: Self { stack, loading },
-            widgets: (),
+        Self {
+            root,
+            stack,
+            dashboard,
+            loading,
         }
     }
 
-    fn update(&mut self, Message::Ready(report, theme): Message, _: ComponentSender<Self>) {
-        let Some(body) = self.loading.parent().and_downcast::<gtk::Box>() else {
-            return;
-        };
+    fn render(&self, report: Report, theme: io::Result<Theme>) -> gtk::SearchEntry {
+        let body = &self.dashboard;
         body.remove(&self.loading);
         let device = adw::PreferencesGroup::builder()
             .title("This computer")
             .build();
+        let nitro = report.nitro_details().map(|details| {
+            let panel = page(&self.stack, "Nitro");
+            let evidence = adw::PreferencesGroup::builder()
+                .title("AN515-56 · Read-only evidence")
+                .description("Manufacturer controls are locked. Values were read at startup.")
+                .build();
+            for (key, value) in details {
+                row(&evidence, key, &value);
+            }
+            panel.append(&evidence);
+            let interfaces = adw::PreferencesGroup::builder()
+                .title("Hardware interfaces")
+                .build();
+            panel.append(&interfaces);
+            interfaces
+        });
         for (key, value) in report.details {
             row(&device, key, &value);
         }
@@ -190,6 +266,18 @@ impl SimpleComponent for App {
             .build();
         let mut available = false;
         for cap in report.snapshot.capabilities {
+            if let Some(group) = &nitro {
+                if cap.feature.is_nitro_diagnostic() {
+                    row(group, cap.feature.label(), &cap.detail);
+                    continue;
+                }
+                if matches!(
+                    cap.feature,
+                    tuxdeck_core::Feature::FanControl | tuxdeck_core::Feature::FanSpeed
+                ) {
+                    row(group, cap.feature.label(), &cap.detail);
+                }
+            }
             if cap.access == Access::ReadOnly {
                 available = true;
                 row(&inputs, cap.feature.label(), &cap.detail);
@@ -199,9 +287,14 @@ impl SimpleComponent for App {
         }
         body.append(&diagnostics);
         if available {
-            page(&self.stack, "Hardware").append(&inputs);
+            let hardware = page(&self.stack, "Hardware");
+            hardware.append(&inputs);
+            controls::install(&hardware);
         }
-        settings(&self.stack, theme);
+        monitor::install(&self.stack);
+        let search = settings(&self.stack, theme);
+        navigation(&self.root, &self.stack, &search);
+        search
     }
 }
 
@@ -242,21 +335,5 @@ mod tests {
     }
 }
 
-#[test]
-#[ignore = "requires a non-root Wayland session"]
-fn native_settings_navigation() -> Result<(), Box<dyn std::error::Error>> {
-    assert!(non_root(&fs::read_to_string("/proc/self/status")?));
-    assert_eq!(env::var("XDG_SESSION_TYPE")?, "wayland");
-    gtk::gdk::set_allowed_backends("wayland");
-    adw::init()?;
-    let stack = gtk::Stack::new();
-    page(&stack, "Dashboard");
-    settings(&stack, Ok(Theme::Dark));
-    stack.set_visible_child_name("Settings");
-    assert_eq!(stack.visible_child_name().as_deref(), Some("Settings"));
-    assert_eq!(
-        adw::StyleManager::default().color_scheme(),
-        adw::ColorScheme::ForceDark
-    );
-    Ok(())
-}
+#[cfg(test)]
+mod wayland;

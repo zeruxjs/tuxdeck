@@ -1,4 +1,5 @@
 //! Fixed Linux discovery paths. Never accept caller-selected paths in IPC.
+mod nitro;
 use std::{
     fs::{self, File},
     io::{ErrorKind, Read},
@@ -137,6 +138,26 @@ fn graphics(sys: &Path) -> Result<Vec<(u16, u16)>, ErrorKind> {
     Ok(ids)
 }
 
+// Count device entries without opening descriptors or collecting serial numbers.
+fn usb_count(sys: &Path) -> std::io::Result<usize> {
+    let mut count = 0;
+    for (index, entry) in fs::read_dir(sys.join("bus/usb/devices"))?.enumerate() {
+        if index >= 4096 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        let entry = entry?;
+        let name = entry.file_name();
+        let bytes = name.as_encoded_bytes();
+        if bytes.first().is_some_and(u8::is_ascii_digit)
+            && bytes.contains(&b'-')
+            && !bytes.contains(&b':')
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 fn discover(sys: &Path, run: &Path) -> Snapshot {
     let root = sys.join("class");
     let mut data = Snapshot::default();
@@ -158,6 +179,10 @@ fn discover(sys: &Path, run: &Path) -> Snapshot {
             Vec::new()
         }),
     };
+    match usb_count(sys) {
+        Ok(count) => data.usb_devices = Some(count),
+        Err(error) => data.issues.push(("USB devices", error.kind())),
+    }
     data.acer_wmi = sys.join("module/acer_wmi").is_dir();
     data.capabilities = vec![
         capability(
@@ -172,23 +197,41 @@ fn discover(sys: &Path, run: &Path) -> Snapshot {
         capability(Feature::FanSpeed, sensor(&root, "fan")),
     ];
     // A stale marker may be a false positive. Never infer exclusive ownership.
-    let conflict =
-        run.join("nbfc_service.pid").exists() || run.join("nbfc_service.socket").exists();
+    let ec = match read(&sys.join("module/ec_sys/parameters/write_support")).as_deref() {
+        Ok("Y" | "1") => Some(true),
+        Ok("N" | "0") => Some(false),
+        _ => None,
+    };
+    let mut conflicts = Vec::new();
+    if run.join("nbfc_service.pid").exists() || run.join("nbfc_service.socket").exists() {
+        conflicts.push("NBFC runtime marker");
+    }
+    if run.join("fancontrol.pid").exists() {
+        conflicts.push("fancontrol runtime marker");
+    }
+    if ec == Some(true) {
+        conflicts.push("ec_sys write support enabled");
+    }
+    if sys.join("module/linuwu_sense").is_dir() {
+        conflicts.push("Linuwu-Sense module");
+    }
+    let (access, detail) = if conflicts.is_empty() {
+        (Access::Unavailable, "No verified control profile".into())
+    } else {
+        (
+            Access::Conflict,
+            format!("{} · Possible conflict", conflicts.join(", ")),
+        )
+    };
     data.capabilities.push(Capability {
         feature: Feature::FanControl,
-        access: if conflict {
-            Access::Conflict
-        } else {
-            Access::Unavailable
-        },
+        access,
         verification: Verification::Unverified,
-        detail: if conflict {
-            "NBFC runtime marker found · possible conflict"
-        } else {
-            "No verified control profile"
-        }
-        .into(),
+        detail,
     });
+    if tuxdeck_hardware::acer::nitro(&data).is_some() {
+        nitro::probe(sys, &mut data, ec);
+    }
     data
 }
 
@@ -202,10 +245,12 @@ mod tests {
         assert_eq!(data.identity.name(), "Acer Nitro AN515-56");
         assert_eq!(data.identity.bios.as_deref(), Some("V1.10"));
         assert_eq!(data.issues.len(), 2);
+        assert_eq!(data.usb_devices, Some(1));
         assert_eq!(data.identity.graphics, vec![(0x8086, 0x9a49)]);
         assert_eq!(
             data.capabilities
                 .iter()
+                .filter(|c| !c.feature.is_nitro_diagnostic())
                 .map(|c| c.access)
                 .collect::<Vec<_>>(),
             [
@@ -217,6 +262,44 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn removing_conflict_does_not_enable_control() {
+        let sys = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/nitro");
+        let data = discover(&sys, &sys.join("no-runtime-markers"));
+        assert!(
+            data.capabilities
+                .iter()
+                .any(|cap| cap.feature == Feature::FanControl
+                    && cap.access == Access::Unavailable
+                    && cap.verification == Verification::Unverified)
+        );
+    }
+
+    #[test]
+    fn denied_brightness_is_not_missing() -> std::io::Result<()> {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        let dir = std::env::temp_dir().join(format!("tuxdeck-denied-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        let panel = dir.join("class/backlight/panel");
+        fs::create_dir_all(&panel)?;
+        File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o000)
+            .open(panel.join("actual_brightness"))?;
+        let report = discover(&dir, &dir);
+        fs::remove_dir_all(dir)?;
+        assert!(
+            report
+                .capabilities
+                .iter()
+                .any(|c| c.feature == Feature::Brightness
+                    && c.access == Access::PermissionRequired
+                    && c.verification == Verification::Unverified)
+        );
+        Ok(())
+    }
+
     #[test]
     fn empty_tree_never_gives_access() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"));

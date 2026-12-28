@@ -12,7 +12,8 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libadwaita-1-dev dbus-daemon libglib2.0-bin weston
           rustup toolchain install stable --profile minimal --component clippy,rustfmt
           cargo install cargo-deny --version '=0.22.3' --locked
       - run: ./scripts/check.sh
+      - run: ./scripts/check-headless.sh

@@ -1,0 +1,11 @@
+[Unit]
+Description=TuxDeck session capability agent
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.tuxdeck.Session1
+ExecStart=/usr/libexec/tuxdeck-agent
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+TimeoutStopSec=5s

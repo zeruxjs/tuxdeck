@@ -1,0 +1,8 @@
+<node>
+  <interface name="io.github.tuxdeck.Session1">
+    <method name="GetFeatures">
+      <arg name="features" type="as" direction="out"/>
+    </method>
+    <signal name="FeaturesChanged"/>
+  </interface>
+</node>

@@ -1,0 +1,14 @@
+<node>
+  <interface name="io.github.tuxdeck.Hardware1">
+    <method name="GetPanel">
+      <arg name="percent" type="u" direction="out"/>
+      <arg name="generation" type="t" direction="out"/>
+      <arg name="enabled" type="b" direction="out"/>
+    </method>
+    <method name="SetPanelBrightness">
+      <arg name="percent" type="u" direction="in"/>
+      <arg name="generation" type="t" direction="in"/>
+      <arg name="applied" type="u" direction="out"/>
+    </method>
+  </interface>
+</node>

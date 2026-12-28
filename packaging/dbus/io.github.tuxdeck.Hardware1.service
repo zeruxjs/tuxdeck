@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=io.github.tuxdeck.Hardware1
+Exec=/usr/libexec/tuxdeck-daemon
+User=root
+SystemdService=tuxdeck-daemon.service

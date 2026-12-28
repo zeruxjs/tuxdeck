@@ -24,3 +24,32 @@ untrusted. Same-user malware can read user settings. Store no secrets there.
   storage, per-device grants and immediate revocation. Require local approval
   for remote controls and portal consent for input. Isolate received files,
   reject traversal, symlinks and overwrite. No remote privileged endpoint.
+
+## Phase 3 enforcement and residual risks
+
+- The system service connects to the fixed Linux system socket. The bus
+  assigns the unique sender. Resolve UID and PID through the bus, then
+  require matching logind session ownership, active, local, unlocked,
+  Wayland and outside sleep. Reject UID 0 as a requesting client.
+- Check [Polkit](https://polkit.pages.freedesktop.org/polkit/polkit.8.html)
+  with subject system-bus-name and action io.github.tuxdeck.set-panel-brightness
+  for each change. Default policy denies inactive and other callers and
+  requests administrator authentication for active users. No retained grant.
+  Require an affirmative, non-challenge response. Recheck session and sender
+  after authorization. Losing the caller prevents a pending decision being
+  used. An outstanding prompt may remain until Polkit finishes or times out.
+- Fixed-size input signatures, one in-flight request, one-second minimum
+  between authorization starts, 1.5-second backend call timeouts and a
+  30-second authorization timeout bound the worker. Other clients can see
+  Busy while authentication is pending. Flood resistance still depends on
+  system bus limits. The policy disallows attached descriptors for methods.
+- A generation is a freshness hint, never a credential. Invalidate on observed
+  panel changes and sleep transitions. Recheck the panel after authentication
+  and just before dispatch. A concurrent external brightness manager can still
+  race logind. Re-probe after resume without replaying the old setting.
+- Read back the target. On transient readback failure, compensate only after
+  re-establishing the exact same device and our target in the same sleep
+  epoch. Restore only the captured baseline and verify it. A timeout,
+  unexpected value or changed device can leave state uncertain. Report
+  RecoveryFailed and do not overwrite a possible external change. These
+  checks cannot provide atomicity against third-party writers.

@@ -23,3 +23,47 @@ is stored in `$XDG_CONFIG_HOME/tuxdeck/theme` or `~/.config/tuxdeck/theme`.
 [Product](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) ·
 [Architecture](docs/architecture/design.md) · [Threat model](docs/security/model.md) ·
 [Acer discovery](docs/hardware/an515-56.md)
+
+## Keyboard navigation
+
+After discovery, use Ctrl+1 for Dashboard, Ctrl+2 for Hardware when available,
+Ctrl+, for Settings and Ctrl+F to focus settings search.
+
+Run `./scripts/check-wayland.sh` to exercise navigation, resizing, search and
+appearance persistence in an unprivileged Wayland session.
+
+## Live monitoring
+
+Open **Monitor** with Ctrl+3. Select a category for per-core load, frequencies,
+RAM, swap, disk and network rates, GPU counters, temperatures, fan speed,
+battery, processes, system services or uptime. Graphs start after two readings.
+Switching away stops updates and clears the in-memory history.
+
+Run `cargo run --locked -p tuxdeck-cli -- monitor` for one report from two
+samples about a second apart. It includes local process and service names.
+See [monitoring details](docs/architecture/monitoring.md) for measurement
+definitions and unsupported interfaces.
+
+## Optional services
+
+The [Phase 3 services](docs/architecture/services.md) are not installed by
+the build. The hardware service defaults to read-only. The desktop shows
+panel controls only when a verified panel has been enrolled. Inspect service
+presence with `cargo run --locked -p tuxdeck-cli -- session` and panel status
+with `cargo run --locked -p tuxdeck-cli -- brightness`. An unavailable
+service is expected on a development checkout.
+
+Run `./scripts/check-ipc.sh` for the isolated session-agent smoke test.
+The full workspace checks also exercise the hardware transaction on a
+private bus with simulated hardware, logind and Polkit.
+
+For CI or a locked desktop, `./scripts/check-headless.sh` runs the Wayland
+suite on a temporary Weston display. It requires Weston and dbus-run-session.
+
+## Acer Nitro AN515-56
+
+Press Ctrl+4 on a matching device to open **Nitro**. The read-only startup
+report includes firmware, driver evidence, cooling states, charging, lighting
+and performance interfaces. The CLI includes the same evidence in discover.
+See [the hardware audit](docs/hardware/an515-56.md#phase-4-reference-audit)
+for limitations and physical verification requirements.

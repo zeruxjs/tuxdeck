@@ -832,6 +832,10 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 [[package]]
 name = "tuxdeck-agent"
 version = "0.1.0"
+dependencies = [
+ "gio",
+ "tuxdeck-ipc",
+]
 
 [[package]]
 name = "tuxdeck-audio"
@@ -861,12 +865,19 @@ name = "tuxdeck-core"
 version = "0.1.0"
 dependencies = [
  "tuxdeck-hardware",
+ "tuxdeck-ipc",
+ "tuxdeck-monitoring",
  "tuxdeck-platform",
 ]
 
 [[package]]
 name = "tuxdeck-daemon"
 version = "0.1.0"
+dependencies = [
+ "gio",
+ "tuxdeck-ipc",
+ "tuxdeck-security",
+]
 
 [[package]]
 name = "tuxdeck-desktop"
@@ -884,6 +895,9 @@ version = "0.1.0"
 [[package]]
 name = "tuxdeck-ipc"
 version = "0.1.0"
+dependencies = [
+ "gio",
+]
 
 [[package]]
 name = "tuxdeck-maintenance"
@@ -892,6 +906,9 @@ version = "0.1.0"
 [[package]]
 name = "tuxdeck-monitoring"
 version = "0.1.0"
+dependencies = [
+ "tuxdeck-power",
+]
 
 [[package]]
 name = "tuxdeck-networking"
@@ -915,6 +932,10 @@ version = "0.1.0"
 [[package]]
 name = "tuxdeck-security"
 version = "0.1.0"
+dependencies = [
+ "gio",
+ "tuxdeck-ipc",
+]
 
 [[package]]
 name = "tuxdeck-storage"

@@ -9,9 +9,14 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+gio = { version = "0.21.5", default-features = false }
+tuxdeck-ipc = { path = "crates/ipc" }
+tuxdeck-security = { path = "crates/security" }
 relm4 = { version = "0.10", default-features = false, features = ["libadwaita", "gnome_45"] }
 
 tuxdeck-core = { path = "crates/core" }
+tuxdeck-monitoring = { path = "crates/monitoring" }
+tuxdeck-power = { path = "crates/power" }
 tuxdeck-hardware = { path = "crates/hardware" }
 tuxdeck-platform = { path = "crates/platform" }
 tuxdeck-storage = { path = "crates/storage" }

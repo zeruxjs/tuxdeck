@@ -1,11 +1,49 @@
 //! Shared discovery use case for desktop and CLI.
-pub use tuxdeck_hardware::{Access, Snapshot};
+pub use tuxdeck_hardware::{Access, Feature, Snapshot};
 use tuxdeck_hardware::{Provider, acer};
 
 #[derive(Debug)]
 pub struct Report {
     pub snapshot: Snapshot,
     pub details: Vec<(&'static str, String)>,
+}
+
+impl Report {
+    /// Evidence for a read-only OEM page. Missing evidence never enables controls.
+    pub fn nitro_details(&self) -> Option<Vec<(&'static str, String)>> {
+        acer::nitro(&self.snapshot)?;
+        let e = self.snapshot.nitro.as_ref()?;
+        let flag = |v| {
+            if v {
+                "Observed".to_string()
+            } else {
+                "Not confirmed".to_string()
+            }
+        };
+        let text = |v: &Option<String>| v.clone().unwrap_or_else(|| "Unknown".into());
+        Some(vec![
+            (
+                "Discovery profile",
+                acer::Profile::classify(&self.snapshot).description().into(),
+            ),
+            ("Board revision", text(&e.board_version)),
+            ("BIOS date", text(&e.bios_date)),
+            ("EC firmware", text(&e.ec_version)),
+            ("Acer WMI driver binding", flag(e.bound)),
+            ("WMI event interface", flag(e.event_guid)),
+            ("WMI GUID 4", flag(e.gaming_guid)),
+            ("Reference driver parameters", flag(e.standard_parameters)),
+            (
+                "ec_sys write support",
+                match e.ec_write_support {
+                    Some(true) => "Enabled · Potential conflict",
+                    Some(false) => "Disabled",
+                    None => "Not observed",
+                }
+                .into(),
+            ),
+        ])
+    }
 }
 
 pub fn discover() -> Report {
@@ -43,8 +81,29 @@ pub fn inspect(provider: &impl Provider) -> Report {
     for (vendor, device) in &id.graphics {
         details.push(("Graphics (PCI)", format!("{vendor:04x}:{device:04x}")));
     }
+    if let Some(count) = snapshot.usb_devices {
+        details.push(("USB devices", count.to_string()));
+    }
     for (field, kind) in &snapshot.issues {
         details.push((field, format!("Unavailable ({kind})")));
     }
     Report { snapshot, details }
+}
+
+/// Shared monitoring sessions for command-line and graphical clients.
+pub use tuxdeck_monitoring as monitoring;
+
+/// Shared optional service clients. Invoke off the GTK main thread.
+pub mod controls {
+    pub use ipc::{Error, Panel, Percent, Result, features};
+    use tuxdeck_ipc as ipc;
+    pub fn panel() -> Result<Panel> {
+        ipc::panel(&ipc::system_bus()?)
+    }
+    pub fn apply(panel: Panel, requested: Percent) -> Result<u32> {
+        if !panel.enabled {
+            return Err(Error::Unsupported);
+        }
+        ipc::set_panel(&ipc::system_bus()?, requested, panel.generation)
+    }
 }

@@ -4,5 +4,25 @@ series = "Nitro"
 model = "AN515-56"
 status = "unverified"
 
-# Discovery profile only.
-# No hardware write operations are authorized.
+# Evidence only. This record is never parsed as a permission or command.
+[reference]
+board = "Scala_TLM"
+board_version = "V1.10"
+bios_version = "V1.10"
+bios_date = "03/28/2024"
+ec_firmware_release = "1.7"
+display_pci_ids = ["10de:1f9d", "8086:9a49"]
+kernel = "7.0.0-56-generic"
+driver = "acer-wmi"
+verified_writes = []
+
+[observations]
+cooling_states = "read-only"
+cpu_frequency_policy = "read-only"
+fan_rpm = "not-exposed"
+fan_pwm = "not-exposed"
+charge_thresholds = "not-exposed"
+keyboard_backlight = "not-exposed"
+keyboard_multicolor = "not-exposed"
+platform_profile = "not-exposed"
+power_off_usb_charging = "no-verified-interface"
