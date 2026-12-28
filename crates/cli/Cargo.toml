@@ -1,0 +1,11 @@
+[package]
+name = "tuxdeck-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tuxdeck-core.workspace = true

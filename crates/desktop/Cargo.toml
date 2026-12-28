@@ -1,0 +1,13 @@
+[package]
+name = "tuxdeck-desktop"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+relm4.workspace = true
+tuxdeck-core.workspace = true
+tuxdeck-storage.workspace = true

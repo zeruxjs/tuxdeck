@@ -1,0 +1,1 @@
+//! TuxDeck clipboard module.
