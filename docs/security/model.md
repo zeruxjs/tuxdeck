@@ -53,3 +53,18 @@ untrusted. Same-user malware can read user settings. Store no secrets there.
   unexpected value or changed device can leave state uncertain. Report
   RecoveryFailed and do not overwrite a possible external change. These
   checks cannot provide atomicity against third-party writers.
+
+## Nitro sensors and system power services
+
+The optional kernel adapter runs with kernel authority. A malformed reply,
+unexpected firmware side effect or driver defect could destabilize the host.
+Limit binding to the audited identity and sensor mask. Serialize calls, check
+status and reply sizes, expose only read attributes and never load from the
+GUI or daemon. Out-of-tree loading taints the kernel until reboot. Require
+separate review and approval for each experiment.
+
+Power and peripheral requests go directly to system services using their
+existing policy. Recheck the snapshot and target before setting, then read
+back. These checks cannot make separate D-Bus calls atomic. After timeout or
+unconfirmed readback, refresh state before another change. Never retry a
+write automatically or fall back to raw firmware access.

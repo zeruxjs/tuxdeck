@@ -107,3 +107,6 @@ pub mod controls {
         ipc::set_panel(&ipc::system_bus()?, requested, panel.generation)
     }
 }
+pub mod peripherals;
+pub mod profiles;
+pub use tuxdeck_hardware::cooling;

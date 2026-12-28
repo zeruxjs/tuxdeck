@@ -67,3 +67,22 @@ report includes firmware, driver evidence, cooling states, charging, lighting
 and performance interfaces. The CLI includes the same evidence in discover.
 See [the hardware audit](docs/hardware/an515-56.md#phase-4-reference-audit)
 for limitations and physical verification requirements.
+
+The Hardware or Nitro page also queries system power profiles, keyboard
+brightness and battery charge limiting. Only supported services offer changes.
+Use these commands for status or an offline cooling simulation.
+
+```sh
+cargo run --locked -p tuxdeck-cli -- profile
+cargo run --locked -p tuxdeck-cli -- keyboard
+cargo run --locked -p tuxdeck-cli -- charge-limit
+cargo run --locked -p tuxdeck-cli -- fan-preview 30:40,60:70,80:100 30,45,60,80,79,90
+```
+
+The optional [sensor experiment](docs/hardware/nitro-phase4.md) is separate
+from the desktop build. Manual fan control and curves are simulation only.
+
+On the Nitro page, refresh **Firmware sensors** to rescan after a driver
+change. Sensor availability depends on the matching kernel module. The
+[local package build](docs/development/validation.md) does not install or
+load a driver. Running the desktop as root is never required.

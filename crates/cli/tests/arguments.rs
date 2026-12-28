@@ -41,3 +41,22 @@ fn invalid_percent_rejected_before_dbus() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn preview_latches_firmware_and_rejects_unsafe_curves() -> std::io::Result<()> {
+    let run = |plan: &str| {
+        Command::new(env!("CARGO_BIN_EXE_tuxdeck-cli"))
+            .args(["fan-preview", plan, "45,90,50"])
+            .output()
+    };
+    let result = run("30:40,60:70,80:100")?;
+    assert!(result.status.success());
+    let output = String::from_utf8_lossy(&result.stdout);
+    assert!(output.contains("Simulation only"));
+    assert!(output.contains("SimulatedPercent(55)"));
+    assert_eq!(output.matches("Firmware").count(), 2);
+    for invalid in ["0", "101", "30:80,50:50,80:100", "50:40,80:90"] {
+        assert!(!run(invalid)?.status.success());
+    }
+    Ok(())
+}

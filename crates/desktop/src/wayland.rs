@@ -114,6 +114,24 @@ fn native_settings_navigation() -> Result<(), Box<dyn std::error::Error>> {
     assert!(cards.first_child().is_none());
     assert!(shortcut(&root, gtk::gdk::Key::_3));
     wait_for(|| cards.first_child().is_some());
+    // Exercise a refresh even on CI hosts with no Acer hardware.
+    let sensors = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    controls::nitro_sensors(
+        &sensors,
+        &Report {
+            snapshot: Default::default(),
+            details: vec![],
+        },
+    );
+    let group =
+        descendant::<adw::PreferencesGroup>(sensors.upcast_ref()).ok_or("missing sensor group")?;
+    let refresh = group
+        .header_suffix()
+        .and_downcast::<gtk::Button>()
+        .ok_or("missing sensor refresh")?;
+    refresh.emit_clicked();
+    assert!(!refresh.is_sensitive());
+    wait_for(|| refresh.is_sensitive());
     root.close();
     let empty = App::shell(App::init_root());
     empty.render(

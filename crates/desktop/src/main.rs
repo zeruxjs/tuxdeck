@@ -246,6 +246,8 @@ impl App {
             for (key, value) in details {
                 row(&evidence, key, &value);
             }
+            controls::nitro_sensors(&panel, &report);
+            controls::services(&panel);
             panel.append(&evidence);
             let interfaces = adw::PreferencesGroup::builder()
                 .title("Hardware interfaces")
@@ -267,6 +269,9 @@ impl App {
         let mut available = false;
         for cap in report.snapshot.capabilities {
             if let Some(group) = &nitro {
+                if controls::SENSORS.contains(&cap.feature) {
+                    continue;
+                }
                 if cap.feature.is_nitro_diagnostic() {
                     row(group, cap.feature.label(), &cap.detail);
                     continue;
@@ -289,6 +294,9 @@ impl App {
         if available {
             let hardware = page(&self.stack, "Hardware");
             hardware.append(&inputs);
+            if nitro.is_none() {
+                controls::services(&hardware);
+            }
             controls::install(&hardware);
         }
         monitor::install(&self.stack);

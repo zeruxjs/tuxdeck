@@ -83,3 +83,20 @@ matching the scale of the reference host. Synthetic PWM, threshold and
 lighting attributes test parsing only. The hardware comparison and native
 Wayland tests are separate from these fixtures. Headless Weston may emit
 portal warnings about missing desktop input seats or PipeWire.
+
+For the optional Nitro adapter, run `./scripts/build-nitro-sensors.sh` on
+the reference kernel with matching headers and GCC. This builds only under
+target/nitro-sensors. Check vermagic with modinfo and review the
+[hardware record](../hardware/nitro-phase4.md). Loading is outside CI and
+requires explicit approval. Ordinary tests must never change live profiles.
+
+On the reference Ubuntu kernel, `./scripts/package-nitro-sensors.sh` builds
+a local experimental amd64 Debian package in target. It checks the module
+vermagic and absence of an autoload alias. Inspect the archive with dpkg-deb.
+There are no installation hooks or module loading steps. The package is
+unsigned and tied to the exact kernel release. Do not disable Secure Boot
+or change kernel policy to load it.
+
+The core keyboard and battery tests run a fake UPower on a disposable bus.
+They cover typed reads, writes, stale requests and false acknowledgements.
+The Wayland suite exercises the Nitro refresh button even on generic hosts.

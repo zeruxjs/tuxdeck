@@ -104,6 +104,40 @@ fn pwm(class: &Path) -> Probe {
     Err(ErrorKind::NotFound)
 }
 
+fn wmi_status(class: &Path, attribute: &str) -> Probe {
+    for chip in children(&class.join("hwmon"))? {
+        if read(&chip.join("name")).as_deref() != Ok("tuxdeck_nitro") {
+            continue;
+        }
+        let n = number(&chip.join(attribute))?;
+        if matches!(attribute, "pwm1_enable" | "pwm2_enable") {
+            return match n {
+                0 => Ok("Full speed".into()),
+                1 => Ok("Manual".into()),
+                2 => Ok("Automatic".into()),
+                _ => Err(ErrorKind::InvalidData),
+            };
+        }
+        if matches!(attribute, "pwm1" | "pwm2") {
+            if n > 255 {
+                return Err(ErrorKind::InvalidData);
+            }
+            return Ok(format!("{}% · Reported setting", (n * 100 + 127) / 255));
+        }
+        if attribute == "keyboard_level" {
+            if n > 100 {
+                return Err(ErrorKind::InvalidData);
+            }
+            return Ok(format!("{n} · Firmware setting, read-only"));
+        }
+        if n >= u32::from(u16::MAX) {
+            return Err(ErrorKind::InvalidData);
+        }
+        return Ok(format!("{n} RPM · WMI"));
+    }
+    Err(ErrorKind::NotFound)
+}
+
 fn keyboard(class: &Path, color: bool) -> Probe {
     for led in children(&class.join("leds"))? {
         let name = filename(&led);
@@ -181,6 +215,23 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
         standard_parameters,
         ec_write_support,
     });
+    if tuxdeck_hardware::acer::Profile::classify(s) == tuxdeck_hardware::acer::Profile::Observed {
+        for (feature, key) in [
+            (Feature::NitroCpuFan, "fan1_input"),
+            (Feature::NitroGpuFan, "fan2_input"),
+            (Feature::NitroCpuMode, "pwm1_enable"),
+            (Feature::NitroGpuMode, "pwm2_enable"),
+            (Feature::NitroCpuDuty, "pwm1"),
+            (Feature::NitroGpuDuty, "pwm2"),
+            (Feature::NitroKeyboard, "keyboard_level"),
+        ] {
+            let mut item = capability(feature, wmi_status(&class, key));
+            if item.access == Access::Unavailable {
+                item.detail = "Optional read-only WMI sensor unavailable".into();
+            }
+            s.capabilities.push(item);
+        }
+    }
     for (feature, result) in [
         (Feature::CoolingState, cooling(&class)),
         (Feature::AcpiFanSpeed, acpi_fans(sys)),
@@ -313,6 +364,44 @@ mod tests {
         t.populate(&[("class/dmi/id/product_name", "Nitro AN515-58")])?;
         assert!(t.snapshot().nitro.is_none());
         assert!(access(&t.snapshot(), Feature::ChargeEnd).is_none());
+        Ok(())
+    }
+    #[test]
+    fn wmi_sensor_values_stay_separate() -> io::Result<()> {
+        let t = Tree::new("wmi-status")?;
+        t.populate(&[
+            ("hwmon/hwmon0/name", "other"),
+            ("hwmon/hwmon0/fan1_input", "1"),
+            ("hwmon/hwmon1/name", "tuxdeck_nitro"),
+            ("hwmon/hwmon1/fan1_input", "3175"),
+            ("hwmon/hwmon1/fan2_input", "0"),
+            ("hwmon/hwmon1/keyboard_level", "50"),
+            ("hwmon/hwmon1/pwm1_enable", "2"),
+            ("hwmon/hwmon1/pwm2_enable", "3"),
+            ("hwmon/hwmon1/pwm1", "128"),
+            ("hwmon/hwmon1/pwm2", "256"),
+        ])?;
+        assert_eq!(
+            wmi_status(&t.0, "fan1_input").as_deref(),
+            Ok("3175 RPM · WMI")
+        );
+        assert_eq!(wmi_status(&t.0, "pwm1_enable").as_deref(), Ok("Automatic"));
+        assert_eq!(wmi_status(&t.0, "pwm2_enable"), Err(ErrorKind::InvalidData));
+        assert_eq!(
+            wmi_status(&t.0, "pwm1").as_deref(),
+            Ok("50% · Reported setting")
+        );
+        assert_eq!(wmi_status(&t.0, "pwm2"), Err(ErrorKind::InvalidData));
+        assert_eq!(wmi_status(&t.0, "fan2_input").as_deref(), Ok("0 RPM · WMI"));
+        t.populate(&[
+            ("hwmon/hwmon1/fan2_input", "65535"),
+            ("hwmon/hwmon1/keyboard_level", "101"),
+        ])?;
+        assert_eq!(wmi_status(&t.0, "fan2_input"), Err(ErrorKind::InvalidData));
+        assert_eq!(
+            wmi_status(&t.0, "keyboard_level"),
+            Err(ErrorKind::InvalidData)
+        );
         Ok(())
     }
     #[test]

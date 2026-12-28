@@ -82,3 +82,24 @@ Fixtures cover different firmware, mismatched board or PCI evidence, WMI
 binding and overrides, conflicting managers, malformed thresholds, keyboard
 channels, platform profiles and ACPI fan feedback. No supported OEM write
 interface was established. Live approval and recovery testing remain open.
+
+### Phase 4 follow-up on AN515-56 V1.10
+
+See [interface evidence and the test record](hardware/nitro-phase4.md).
+Each row depends on the evidence in the preceding column.
+
+| Stage | Requires | Result and remaining exit criteria |
+|---|---|---|
+| A Upstream audit | Exact variant | Reviewed Linux, NBFC and three Acer projects. No transferable write profile established. |
+| B Firmware mapping | A and local ACPI | Mapped read methods. Establish documented fan ownership, automatic mode and reset semantics before D. |
+| C Tachometers | B | Read both channels on the laptop. Verify channel response independently, especially GPU under load. |
+| D Manual and automatic | B, C and exclusive ownership | Simulator only. Require safe automatic recovery, verified bounds and explicit physical approval. |
+| E Curves | D | Simulated interpolation, hysteresis and fault release. Require independent watchdog and physical failover before activation. |
+| F Peripherals | A and B | Read keyboard firmware setting. UPower clients implemented. Verify lighting, charge limit and USB power independently before claiming device support. |
+| G Profiles | System power manager | Balanced and Performance verified, original restored. Check AC changes, resume and thermal behavior. Acer-specific modes remain unverified. |
+| H Acceptance | C through G | Temporary adapter test and profile transaction passed. Physical control, recovery, restart and lifecycle matrix still open. |
+
+The follow-up adds a build-only sensor package, refreshable desktop readings
+and read-only per-fan mode and duty probes to stages B–D. The new probes
+await physical testing. Stage F has private-bus keyboard and battery
+transaction coverage. The physical gates in the table still apply.

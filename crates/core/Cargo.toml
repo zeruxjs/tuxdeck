@@ -12,3 +12,4 @@ tuxdeck-hardware.workspace = true
 tuxdeck-platform.workspace = true
 tuxdeck-monitoring.workspace = true
 tuxdeck-ipc.workspace = true
+gio.workspace = true

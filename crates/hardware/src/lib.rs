@@ -58,6 +58,13 @@ pub enum Feature {
     FanControl,
     CoolingState,
     AcpiFanSpeed,
+    NitroCpuFan,
+    NitroGpuFan,
+    NitroCpuMode,
+    NitroGpuMode,
+    NitroCpuDuty,
+    NitroGpuDuty,
+    NitroKeyboard,
     FanMode,
     ChargeStart,
     ChargeEnd,
@@ -72,7 +79,14 @@ impl Feature {
     pub fn is_nitro_diagnostic(self) -> bool {
         matches!(
             self,
-            Self::CoolingState
+            Self::NitroCpuFan
+                | Self::NitroGpuFan
+                | Self::NitroCpuMode
+                | Self::NitroGpuMode
+                | Self::NitroCpuDuty
+                | Self::NitroGpuDuty
+                | Self::NitroKeyboard
+                | Self::CoolingState
                 | Self::AcpiFanSpeed
                 | Self::FanMode
                 | Self::ChargeStart
@@ -91,6 +105,13 @@ impl Feature {
             Self::Temperature => "Temperature input",
             Self::FanSpeed => "Fan speed input",
             Self::FanControl => "Fan control",
+            Self::NitroCpuFan => "CPU fan",
+            Self::NitroGpuFan => "GPU fan",
+            Self::NitroCpuMode => "CPU fan mode",
+            Self::NitroGpuMode => "GPU fan mode",
+            Self::NitroCpuDuty => "CPU fan duty",
+            Self::NitroGpuDuty => "GPU fan duty",
+            Self::NitroKeyboard => "Firmware keyboard level",
             Self::AcpiFanSpeed => "ACPI fan speed feedback",
             Self::CoolingState => "Thermal cooling states",
             Self::FanMode => "Fan PWM mode",
@@ -159,3 +180,4 @@ mod tests {
         );
     }
 }
+pub mod cooling;

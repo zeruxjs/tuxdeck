@@ -864,6 +864,7 @@ version = "0.1.0"
 name = "tuxdeck-core"
 version = "0.1.0"
 dependencies = [
+ "gio",
  "tuxdeck-hardware",
  "tuxdeck-ipc",
  "tuxdeck-monitoring",
