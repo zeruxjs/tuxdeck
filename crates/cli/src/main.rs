@@ -70,7 +70,7 @@ fn control(args: &[String]) -> io::Result<()> {
             "Panel brightness: {}% · {}",
             panel.percent,
             if panel.enabled {
-                "authorization required"
+                "verified panel · Polkit managed"
             } else {
                 "read-only"
             }
@@ -188,7 +188,7 @@ fn preview(spec: &str, temperatures: &str) -> io::Result<()> {
     Ok(())
 }
 fn main() -> ExitCode {
-    const USAGE: &str = "Usage: tuxdeck-cli [discover|monitor|session|fan-preview PLAN TEMPS|brightness [5..100]|test-panel|keyboard [level]|charge-limit [on|off]|profile [power-saver|balanced|performance]]";
+    const USAGE: &str = "Usage: tuxdeck-cli [--version|discover|monitor|session|fan-preview PLAN TEMPS|brightness [5..100]|test-panel|keyboard [level]|charge-limit [on|off]|profile [power-saver|balanced|performance]]";
     let args: Vec<_> = env::args_os()
         .skip(1)
         .take(4)
@@ -199,6 +199,10 @@ fn main() -> ExitCode {
         [cmd, spec, temps] if cmd == "fan-preview" => preview(spec, temps),
         [cmd] if cmd == "discover" => report(),
         [cmd] if cmd == "monitor" => monitor(),
+        [cmd] if cmd == "--version" => {
+            println!("TuxDeck {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
         [cmd] if cmd == "--help" => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;

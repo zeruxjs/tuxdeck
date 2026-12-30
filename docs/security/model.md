@@ -82,3 +82,14 @@ No inactive grant is permitted. The test method takes only a generation.
 Service termination mid-probe can leave the panel brighter. Recovery uses
 the desktop brightness keys. A stale panel, sleep or shutdown signal blocks
 compensation. This logic must never be reused as a cooling watchdog.
+
+## Desktop package authorization
+
+The desktop DEB installs 40-tuxdeck-brightness.rules. Each Polkit check for
+io.github.tuxdeck.set-panel-brightness can succeed without authentication for
+an active local sudo-group user. Any process in that session can request this
+action, including a compromised app. The service still enforces session,
+panel enrollment and range checks. Other actions retain their system policies.
+Removing the desktop package removes this rule. The GUI stays unprivileged.
+After confirmation it runs pkexec with fixed arguments for dpkg to purge
+only tuxdeck. No user-provided package name, path or shell command is accepted.

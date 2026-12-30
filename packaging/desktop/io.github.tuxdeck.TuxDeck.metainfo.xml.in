@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.tuxdeck.TuxDeck</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>TuxDeck</name>
+  <summary>Customize TuxDeck and inspect Linux hardware with its CLI</summary>
+  <developer id="io.github.zeruxjs">
+    <name>TuxDeck contributors</name>
+  </developer>
+  <description>
+    <p>TuxDeck is a native Linux control center in development for Wayland desktops.
+    Customize the interface and inspect hardware using the companion command line tool.</p>
+    <ul>
+      <li>Choose a light or dark theme or follow the desktop preference.</li>
+      <li>Reduce motion automatically when power saver is active.</li>
+      <li>Find settings by name and switch to compact navigation.</li>
+      <li>Inspect detected hardware with tuxdeck-cli discover.</li>
+    </ul>
+    <p>Hardware panels and device groups are under development. Optional services
+    and sensor drivers are distributed separately. The desktop package adds
+    login startup and a local administrator policy for enrolled panel brightness.</p>
+  </description>
+  <launchable type="desktop-id">io.github.tuxdeck.TuxDeck.desktop</launchable>
+  <icon type="stock">io.github.tuxdeck.TuxDeck</icon>
+  <categories><category>Settings</category><category>HardwareSettings</category></categories>
+  <keywords><keyword>Wayland</keyword><keyword>Hardware</keyword><keyword>Customization</keyword></keywords>
+  <provides><binary>tuxdeck</binary><binary>tuxdeck-cli</binary></provides>
+  <url type="homepage">https://github.com/zeruxjs/tuxdeck</url>
+  <url type="vcs-browser">https://github.com/zeruxjs/tuxdeck/tree/master</url>
+  <url type="bugtracker">https://github.com/zeruxjs/tuxdeck/issues</url>
+  <url type="help">https://github.com/zeruxjs/tuxdeck/blob/master/README.md</url>
+  <url type="contribute">https://github.com/zeruxjs/tuxdeck/blob/master/CONTRIBUTING.md</url>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <releases><release version="@VERSION@" type="development" date="@DATE@"/></releases>
+</component>

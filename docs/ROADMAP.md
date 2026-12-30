@@ -1,5 +1,28 @@
 # Delivery plan
 
+0.1.7 adopts MIT for the application and services. The separate kernel
+driver retains GPL-2.0-only. Store publication remains optional.
+
+0.1.6 adds a searchable Settings directory, project links, AppStream metadata
+and packaged launcher icon sizes. Software-center rendering is unverified.
+
+0.1.5 adds bundled navigation icons, compact mode and a pinned Settings
+footer with an upward submenu. Short-window and touch review are pending.
+
+0.1.4 keeps Settings pages in one column. Customization uses dropdowns
+that move below their labels on narrow screens. Visual review is pending.
+
+0.1.2 adds adaptive page columns and persistent appearance and motion choices.
+Visual verification is pending. See [DESIGN.md](../DESIGN.md).
+
+0.1.1 resets the desktop to a custom navigation shell. Only About is populated.
+Prior hardware panels, monitoring and appearance settings are disconnected
+pending redesign. CLI and service capabilities are separate from GUI availability.
+
+Desktop packaging now includes login startup, launcher, CLI, scoped brightness
+authorization and confirmed self-removal. Installation, upgrade, login,
+authorization and uninstall verification remain pending.
+
 Each row depends on the indicated phases and a passing scripts/check.sh on its changes.
 Keep physical evidence per board and BIOS. A passing fixture never authorizes a write.
 

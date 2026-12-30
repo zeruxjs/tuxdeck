@@ -18,10 +18,11 @@ install -d "$stage/DEBIAN"
 install -Dm644 "$module" "$stage/usr/lib/modules/$kernel/extra/tuxdeck_nitro.ko"
 install -Dm644 docs/hardware/nitro-phase4.md "$stage/usr/share/doc/$package/README.md"
 install -Dm644 /usr/share/common-licenses/GPL-2 "$stage/usr/share/doc/$package/COPYING"
+version=$(./scripts/version.py)
 cat > "$stage/DEBIAN/control" <<META
 Package: $package
 Architecture: amd64
-Version: 0.1.0~experimental1
+Version: ${version}~experimental1
 Section: kernel
 Priority: optional
 Depends: linux-image-$kernel | linux-image-unsigned-$kernel

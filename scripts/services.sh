@@ -28,12 +28,14 @@ stage=$(mktemp -d target/services.XXXXXXXX)
 trap 'find "$stage" -depth -delete' EXIT
 deb="$PWD/target/tuxdeck-services-$mode.deb"
 install -d "$stage/DEBIAN"
+install -Dm644 LICENSE "$stage/usr/share/doc/tuxdeck-services/copyright"
 for script in postinst prerm postrm; do
     install -m755 "packaging/debian/$script" "$stage/DEBIAN/"
 done
+version=$(./scripts/version.py)
 cat >"$stage/DEBIAN/control" <<META
 Package: tuxdeck-services
-Version: 0.1.0~local1
+Version: ${version}~local1
 Architecture: $(dpkg --print-architecture)
 Maintainer: TuxDeck developers <tuxdeck@localhost>
 Depends: systemd, dbus, polkitd, libglib2.0-0t64, libc6

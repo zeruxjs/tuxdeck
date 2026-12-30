@@ -129,3 +129,45 @@ mod tests {
         fs::remove_dir_all(dir)
     }
 }
+
+/// Local UI motion override, independent of the system power policy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Motion {
+    #[default]
+    System,
+    On,
+    Off,
+}
+
+impl Motion {
+    pub fn load() -> io::Result<Self> {
+        let dir = directory()?;
+        let path = dir.join("motion");
+        for (p, is_dir) in [(&dir, true), (&path, false)] {
+            match validate(p, is_dir) {
+                Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::System),
+                result => result?,
+            }
+        }
+        let mut value = String::new();
+        File::open(path)?.take(16).read_to_string(&mut value)?;
+        match value.as_str() {
+            "system" => Ok(Self::System),
+            "on" => Ok(Self::On),
+            "off" => Ok(Self::Off),
+            _ => Err(ErrorKind::InvalidData.into()),
+        }
+    }
+
+    pub fn save(self) -> io::Result<()> {
+        save_private(
+            &directory()?,
+            "motion",
+            match self {
+                Self::System => b"system",
+                Self::On => b"on",
+                Self::Off => b"off",
+            },
+        )
+    }
+}

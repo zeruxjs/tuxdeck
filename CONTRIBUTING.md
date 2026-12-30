@@ -16,3 +16,11 @@ fixtures, failure cases, scope of authorization and a rollback report.
 Do not upload raw firmware dumps, serial numbers, machine IDs, private
 logs or credentials. Report security issues privately to the maintainer
 before publishing reproductions.
+
+## Licensing
+
+Contribute only material you have the right to share under the applicable
+license. The default is [MIT](LICENSE). Preserve existing file-specific
+licenses, including GPL-2.0-only for the Nitro kernel driver and CC0-1.0
+for the AppStream metadata. Document the origin and terms of third-party
+material separately.

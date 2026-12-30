@@ -67,7 +67,7 @@ pub(super) fn install(body: &gtk::Box) {
             status.set_sensitive(false);
             actions.set_visible(false);
             status.set_title(if write {
-                "Requesting authorization…"
+                "Applying brightness…"
             } else {
                 "Checking hardware service…"
             });
@@ -92,7 +92,7 @@ pub(super) fn install(body: &gtk::Box) {
                             current.set(Some(panel));
                             input.set_value(f64::from(panel.percent.max(5)));
                             actions.set_visible(true);
-                            status.set_subtitle("Administrator authorization required");
+                            status.set_subtitle("Verified panel · Changes are checked by Polkit");
                         } else {
                             status.set_subtitle("Read-only · No verified panel enrolled");
                         }

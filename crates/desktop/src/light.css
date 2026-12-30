@@ -1,0 +1,13 @@
+@define-color td_base #f6f6f5;
+@define-color td_surface #ffffff;
+@define-color td_rail #eeeeec;
+@define-color td_line #d9d9d6;
+@define-color td_ink #171717;
+@define-color td_sub #464646;
+@define-color td_muted #616161;
+@define-color td_hover #e2e2df;
+@define-color td_active #d3f5ea;
+@define-color td_accent #00634d;
+@define-color td_warning #982223;
+@define-color td_danger #ffe8e8;
+@define-color td_dangerhover #ffd6d6;

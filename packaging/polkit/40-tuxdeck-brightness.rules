@@ -1,0 +1,9 @@
+// Allow only this action for active, local Ubuntu administrators.
+// The hardware service independently checks the unlocked seat and enrollment.
+polkit.addRule(function(action, subject) {
+    if (action.id === "io.github.tuxdeck.set-panel-brightness" &&
+        subject.local && subject.active && subject.isInGroup("sudo")) {
+        return polkit.Result.YES;
+    }
+    return undefined;
+});

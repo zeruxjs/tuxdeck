@@ -1,7 +1,38 @@
 # TuxDeck
 
-Native Linux control center in early development. Discovery is read-only.
-No privileged services or hardware controls are enabled.
+Native Linux control center in early development. Hardware controls depend on
+available services and verified hardware.
+
+## Ubuntu desktop package
+
+Run these commands as your regular user from the repository root. Building
+requires the development dependencies below, Make, Python 3.11+, dpkg-dev, python3-gi, gir1.2-gdkpixbuf-2.0 and librsvg2-common.
+
+- `make build` creates `build/tuxdeck_<version>_<architecture>.deb`.
+- `make build INSTALL=1` builds first, then installs the resulting desktop
+  package using sudo. Enter your password at the terminal prompt if needed.
+  Never pass credentials to Make or run the build itself with sudo.
+- `make version` prints the version. Edit `[workspace.package].version` in
+  Cargo.toml (MAJOR.MINOR.PATCH), then run `cargo check --workspace --offline`
+  to refresh Cargo.lock before rebuilding.
+- `make install` builds and requests Polkit approval to install or
+  update the desktop with dpkg. To resolve missing dependencies, install the
+  generated file with `sudo apt install ./build/tuxdeck_0.1.7_amd64.deb`
+  using your actual filename.
+- Open **Settings → About TuxDeck → Uninstall TuxDeck** in the installed app
+  or run `make remove`. Removal requires administrator approval and preserves
+  user preferences, separate services and sensor packages.
+
+The package adds a launcher, icon, CLI and system-wide XDG login entry.
+The window opens on compatible Wayland logins. To opt out, copy the launcher
+from `/usr/share/applications/io.github.tuxdeck.TuxDeck.desktop` into
+`~/.config/autostart/` and add `Hidden=true` under [Desktop Entry].
+
+The [brightness authorization rule](docs/security/model.md) applies to all
+processes of active local sudo-group users. Existing panel enrollment stays
+in place. On fresh systems see [service setup](docs/development/services.md).
+`make services` and `make sensors` build separate read-only service and
+experimental sensor packages in `build/`. Neither is installed by make install.
 
 ## Development
 
@@ -14,63 +45,15 @@ requirements and the separate Wayland test.
 - Inspect hardware without GTK with `cargo run --locked -p tuxdeck-cli -- discover`.
 - Run local checks with `./scripts/check.sh` and cargo-deny installed.
 
-Dashboard shows identity and unavailable features. Hardware appears when
-readable inputs exist. Search Settings for the color scheme. The preference
-is stored in `$XDG_CONFIG_HOME/tuxdeck/theme` or `~/.config/tuxdeck/theme`.
+Settings lists all subpages and offers search. Customization and About are populated. Other pages are in development.
+See [DESIGN.md](DESIGN.md) for layout, theme and motion rules.
+The top bar switches between labels and icons on wide windows. Settings stays
+at the bottom. Select the gear for its page or the arrow for its submenu.
+Edit [terms.md](docs/legal/terms.md) and [privacy.md](docs/legal/privacy.md)
+and rebuild with `make build`. The native dialogs support `#` titles, `##`
+headings, `- ` bullets and one paragraph per line. Other text displays literally.
 
-## Project documentation
-
-[Product](docs/PRODUCT.md) · [Roadmap](docs/ROADMAP.md) ·
-[Architecture](docs/architecture/design.md) · [Threat model](docs/security/model.md) ·
-[Acer discovery](docs/hardware/an515-56.md)
-
-## Keyboard navigation
-
-After discovery, use Ctrl+1 for Dashboard, Ctrl+2 for Hardware when available,
-Ctrl+, for Settings and Ctrl+F to focus settings search.
-
-Run `./scripts/check-wayland.sh` to exercise navigation, resizing, search and
-appearance persistence in an unprivileged Wayland session.
-
-## Live monitoring
-
-Open **Monitor** with Ctrl+3. Select a category for per-core load, frequencies,
-RAM, swap, disk and network rates, GPU counters, temperatures, fan speed,
-battery, processes, system services or uptime. Graphs start after two readings.
-Switching away stops updates and clears the in-memory history.
-
-Run `cargo run --locked -p tuxdeck-cli -- monitor` for one report from two
-samples about a second apart. It includes local process and service names.
-See [monitoring details](docs/architecture/monitoring.md) for measurement
-definitions and unsupported interfaces.
-
-## Optional services
-
-The [Phase 3 services](docs/architecture/services.md) are not installed by
-the build. The hardware service defaults to read-only. The desktop shows
-panel controls only when a verified panel has been enrolled. Inspect service
-presence with `cargo run --locked -p tuxdeck-cli -- session` and panel status
-with `cargo run --locked -p tuxdeck-cli -- brightness`. An unavailable
-service is expected on a development checkout.
-
-Run `./scripts/check-ipc.sh` for the isolated session-agent smoke test.
-The full workspace checks also exercise the hardware transaction on a
-private bus with simulated hardware, logind and Polkit.
-
-For CI or a locked desktop, `./scripts/check-headless.sh` runs the Wayland
-suite on a temporary Weston display. It requires Weston and dbus-run-session.
-
-## Acer Nitro AN515-56
-
-Press Ctrl+4 on a matching device to open **Nitro**. The read-only startup
-report includes firmware, driver evidence, cooling states, charging, lighting
-and performance interfaces. The CLI includes the same evidence in discover.
-See [the hardware audit](docs/hardware/an515-56.md#phase-4-reference-audit)
-for limitations and physical verification requirements.
-
-The Hardware or Nitro page also queries system power profiles, keyboard
-brightness and battery charge limiting. Only supported services offer changes.
-Use these commands for status or an offline cooling simulation.
+Use the CLI for status or an offline cooling simulation.
 
 ```sh
 cargo run --locked -p tuxdeck-cli -- profile
@@ -82,13 +65,36 @@ cargo run --locked -p tuxdeck-cli -- fan-preview 30:40,60:70,80:100 30,45,60,80,
 The optional [sensor experiment](docs/hardware/nitro-phase4.md) is separate
 from the desktop build. Manual fan control and curves are simulation only.
 
-On the Nitro page, refresh **Firmware sensors** to rescan after a driver
-change. Sensor availability depends on the matching kernel module. The
-[local package build](docs/development/validation.md) does not install or
-load a driver. Running the desktop as root is never required.
-
 See [Ubuntu service deployment](docs/development/services.md) for local
 builds and explicit enrollment. The [compatibility matrix](docs/hardware/compatibility.md)
-separates physical results from pending work. In Nitro, expand Live cooling
-graphs for on-demand sampling. Fan curve drafts are offline preferences.
-No service applies a draft. See [contributing](CONTRIBUTING.md).
+separates physical results from pending work. See [contributing](CONTRIBUTING.md).
+
+## Software center information
+
+The desktop package includes an AppStream component, launcher, SVG and PNG
+icons and local documentation under `/usr/share/doc/tuxdeck/`. Edit the
+[metadata template](packaging/desktop/io.github.tuxdeck.TuxDeck.metainfo.xml.in)
+and [Debian description](scripts/desktop-deb.sh) together. The build supplies
+the version and build date. Local DEB viewers can show fewer details than
+a distribution catalog. Installing a local package does not publish it.
+
+See the [source](https://github.com/zeruxjs/tuxdeck), [contribution guide](CONTRIBUTING.md)
+and [issue tracker](https://github.com/zeruxjs/tuxdeck/issues). Please keep
+sensitive reports private.
+
+## License and distribution
+
+The TuxDeck application, CLI and services use the [MIT License](LICENSE).
+Anyone may build, modify, rename and distribute their own edition for free
+or for a price. Keep the copyright and license notice in all copies or
+substantial portions. No store purchase is required to build from source.
+Official store builds and support may carry a fee to cover distribution
+and development costs.
+
+For independent releases, use distinct branding and application identifiers
+to avoid confusion with official builds. The MIT license does not imply
+endorsement by TuxDeck contributors.
+
+The separate [Nitro kernel driver](packaging/kernel/an515-56/tuxdeck_nitro.c)
+is GPL-2.0-only. AppStream metadata is CC0-1.0. Third-party components
+retain their own licenses. Review their redistribution terms before shipping.

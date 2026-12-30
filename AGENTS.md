@@ -191,6 +191,9 @@ for automated testing.
 
 ## UI/UX
 
+Read and follow [DESIGN.md](DESIGN.md) before changing desktop UI. Update
+the guide when changing shared visual, responsive or interaction rules.
+
 Build a modern, sleek, native and interactive interface.
 
 Use GTK4 and Libadwaita with Relm4 components.
@@ -313,3 +316,10 @@ Record supported distribution versions.
 Record known limitations and testing requirements.
 
 Keep the roadmap updated as development progresses.
+
+## Release numbering
+
+For each delivered change set, increment the workspace patch version once
+(0.1.9 → 0.1.10, 0.1.99 → 0.1.100). Never roll over at a digit boundary.
+Keep Cargo.lock synchronized. Build with make build and keep the version
+in each package filename under build/ so earlier versions remain available.

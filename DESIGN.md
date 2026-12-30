@@ -1,0 +1,67 @@
+# TuxDeck design guide
+
+Use native GTK and Libadwaita widgets with TuxDeck styling. Keep the same
+navigation, spacing, labels and interaction model across Linux desktops.
+Respect the compositor's window controls and the user's font scale.
+
+## Layout
+
+- Size pages from the available window and content area. A device name,
+  physical resolution or aspect ratio is a poor proxy for available space.
+- Fill the content pane. Never clamp a whole page to a centered desktop width.
+  Use the shared `sheet` helper in `crates/desktop/src/main.rs`. Keep related
+  controls together and preserve reading order when changing columns.
+- Bundle a distinct line icon for each route and submenu item. Retain
+  tooltips, accessible names and active indicators in icon-only mode.
+  Keep Settings in a fixed footer outside the scrolling routes. Its gear
+  opens the page. The adjacent arrow reveals the submenu upward, above
+  the footer. Scroll the submenu into view after expansion.
+- At 720 sp of window width or less, navigation overlays the content.
+  A page selection closes the overlay. The chevron toggles a submenu
+  independently of selecting its parent. Keep the sidebar scrollable.
+- Keep Settings pages in a single vertical list, even on wide screens.
+  Align compact dropdowns at the trailing edge of each row. At 520 sp of
+  content width or less, put each dropdown below its description and let
+  it fill the row. Keep labels, values and keyboard order stable.
+  Keep the title bar available in short windows and scroll vertically.
+- Wrap labels and long values. Avoid horizontal scrolling, fixed card
+  heights and device-specific branches. Size dialogs against the parent
+  and keep their action buttons outside the scrolling text.
+- Start with 16 px page and panel padding, 14 px between cards and
+  6–12 px within groups. Use relative font sizes and the system typeface.
+  Reserve monospace for versions and technical values.
+
+Keep Settings search and the submenu on one shared list of destinations.
+Use descriptions that name searchable features and flag unfinished pages.
+Keep project links in About and open external sites only on user action.
+
+## Color and interaction
+
+Use semantic colors from `dark.css` and `light.css` in `deck.css`. Define
+new tokens in both palettes. Dark uses a black canvas (#000000), near-black
+navigation (#090909) and neutral panels (#101010). Light uses an off-white
+canvas and white panels. Use mint for selection, red for removal, and a
+visible indicator alongside color. Keep focus rings and native keyboard
+navigation. Aim for at least 44 × 44 logical pixels for touch controls.
+Use explicit labels for settings and confirm destructive changes.
+
+## Customization
+
+Appearance and animations each default to System (Auto). Appearance follows
+Libadwaita's desktop preference. Explicit Dark or Light affects TuxDeck only.
+Auto motion follows GTK's animation preference, with an additional veto
+when GIO reports power saver. Balanced and performance respect reduced
+motion. Without power-profile information, follow GTK. On and Off override
+animations for this process. Never change the machine's power profile.
+Use GTK transitions that honor animation settings. Avoid continuous motion.
+
+Store preferences privately under the XDG configuration directory. Apply
+changes immediately and report persistence failures in the affected card.
+
+## Review before release
+
+Review phone portrait, short landscape, tablet, desktop, ultrawide and
+tiled windows. Resize across both breakpoints with the sidebar open and
+closed. Check large fonts, keyboard focus, touch, both palettes, live
+power-saver changes, preference restoration and modal overflow. Document
+which environments were actually exercised.

@@ -831,7 +831,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "tuxdeck-agent"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "gio",
  "tuxdeck-ipc",
@@ -839,30 +839,30 @@ dependencies = [
 
 [[package]]
 name = "tuxdeck-audio"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-automation"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-cli"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "tuxdeck-core",
 ]
 
 [[package]]
 name = "tuxdeck-clipboard"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-connect"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-core"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "gio",
  "tuxdeck-hardware",
@@ -873,7 +873,7 @@ dependencies = [
 
 [[package]]
 name = "tuxdeck-daemon"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "gio",
  "tuxdeck-ipc",
@@ -882,57 +882,56 @@ dependencies = [
 
 [[package]]
 name = "tuxdeck-desktop"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "relm4",
- "tuxdeck-core",
  "tuxdeck-storage",
 ]
 
 [[package]]
 name = "tuxdeck-hardware"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-ipc"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "gio",
 ]
 
 [[package]]
 name = "tuxdeck-maintenance"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-monitoring"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "tuxdeck-power",
 ]
 
 [[package]]
 name = "tuxdeck-networking"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-platform"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "tuxdeck-hardware",
 ]
 
 [[package]]
 name = "tuxdeck-power"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-productivity"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "tuxdeck-security"
-version = "0.1.0"
+version = "0.1.7"
 dependencies = [
  "gio",
  "tuxdeck-ipc",
@@ -940,7 +939,7 @@ dependencies = [
 
 [[package]]
 name = "tuxdeck-storage"
-version = "0.1.0"
+version = "0.1.7"
 
 [[package]]
 name = "unicode-ident"

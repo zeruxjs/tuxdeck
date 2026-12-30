@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>TuxDeck</title>
+  <defs>
+    <linearGradient id="case" x2="0" y2="1">
+      <stop stop-color="#33496b"/>
+      <stop offset="1" stop-color="#152341"/>
+    </linearGradient>
+    <linearGradient id="mint" x2="1" y2="1">
+      <stop stop-color="#9affeb"/>
+      <stop offset="1" stop-color="#28d1c2"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="10" width="112" height="112" rx="29" fill="#0b172e"/>
+  <rect x="8" y="6" width="112" height="110" rx="29" fill="url(#case)"/>
+  <path d="M35 36v50M64 36v50M93 36v50" fill="none" stroke="#101d36" stroke-width="12" stroke-linecap="round"/>
+  <path d="M35 51v35M64 74v12M93 45v41" fill="none" stroke="url(#mint)" stroke-width="7" stroke-linecap="round"/>
+  <g fill="#f5fbff" stroke="#182946" stroke-width="3">
+    <circle cx="35" cy="51" r="12"/>
+    <circle cx="64" cy="74" r="12"/>
+    <circle cx="93" cy="45" r="12"/>
+  </g>
+</svg>

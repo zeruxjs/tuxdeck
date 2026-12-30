@@ -1,314 +1,453 @@
-mod controls;
-mod curve;
-mod monitor;
+mod icons;
+use icons::Icon;
+mod about;
+mod customization;
+mod package;
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent, adw, adw::prelude::*, gtk};
-use std::{env, fs, io, process::ExitCode};
-use tuxdeck_core::{Access, Report};
-use tuxdeck_storage::Theme;
+use std::{env, fs, process::ExitCode};
 
-struct App {
-    root: adw::ApplicationWindow,
-    stack: gtk::Stack,
-    dashboard: gtk::Box,
-    loading: gtk::Label,
-}
-#[derive(Debug)]
-enum Message {
-    Ready(Box<Report>, io::Result<Theme>),
-}
-fn page(stack: &gtk::Stack, title: &str) -> gtk::Box {
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-    for side in ["margin-start", "margin-end", "margin-top", "margin-bottom"] {
-        body.set_property(side, 20i32);
-    }
-    let heading = gtk::Label::builder()
-        .label(title)
-        .xalign(0.)
-        .css_classes(["title-1"])
-        .build();
-    body.append(&heading);
-    let clamp = adw::Clamp::builder().maximum_size(720).child(&body).build();
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&clamp)
-        .build();
-    stack.add_titled(&scroll, Some(title), title);
-    body
-}
-fn row(group: &adw::PreferencesGroup, title: &str, value: &str) {
-    let item = adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(value)
-        .build();
-    group.add(&item);
-}
+const APP_ID: &str = "io.github.tuxdeck.TuxDeck";
+const CUSTOM: &str = "Customization";
+const ABOUT: &str = "About TuxDeck";
+const SETTINGS: &[(&str, Icon, &str)] = &[
+    (CUSTOM, Icon::Customize, "Appearance, theme and animations"),
+    ("Clipboard", Icon::Clipboard, "In development"),
+    ("Create a device group", Icon::Create, "In development"),
+    ("Join a device group", Icon::Join, "In development"),
+    (
+        ABOUT,
+        Icon::About,
+        "Version, license, source code, contributions, privacy and uninstall",
+    ),
+];
 
-fn apply(theme: Theme) {
-    adw::StyleManager::default().set_color_scheme(match theme {
-        Theme::System => adw::ColorScheme::Default,
-        Theme::Light => adw::ColorScheme::ForceLight,
-        Theme::Dark => adw::ColorScheme::ForceDark,
-    });
-}
-
-fn settings(stack: &gtk::Stack, loaded: io::Result<Theme>) -> gtk::SearchEntry {
-    let body = page(stack, "Settings");
+fn directory(parent: &gtk::Box, stack: &gtk::Stack) {
+    let body = column(12, "sheet");
     let search = gtk::SearchEntry::builder()
         .placeholder_text("Search settings")
         .build();
     body.append(&search);
-    let group = adw::PreferencesGroup::builder().title("Appearance").build();
-    let status = gtk::Label::builder().wrap(true).build();
-    let theme = loaded.unwrap_or_else(|e| {
-        eprintln!("event=theme_load_failed kind={:?}", e.kind());
-        status.set_label("Could not read appearance settings. Using system theme.");
-        Theme::System
-    });
-    apply(theme);
-    let options = gtk::StringList::new(&["System", "Light", "Dark"]);
-    let choice = adw::ComboRow::builder()
-        .title("Color scheme")
-        .model(&options)
-        .selected(theme as u32)
-        .build();
-    group.add(&choice);
-    body.append(&group);
-    body.append(&status);
-    let empty = gtk::Label::new(Some("No matching settings"));
+    let mut entries = Vec::new();
+    for &(name, icon, description) in SETTINGS {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        row.append(&icon.image());
+        let text = column(4, "directory-text");
+        text.set_hexpand(true);
+        text.append(&label(name, "section"));
+        text.append(&label(description, "copy"));
+        row.append(&text);
+        row.append(&gtk::Image::from_icon_name("go-next-symbolic"));
+        let button = gtk::Button::builder()
+            .child(&row)
+            .css_classes(["directory-item"])
+            .build();
+        let weak = stack.downgrade();
+        button.connect_clicked(move |_| {
+            if let Some(stack) = weak.upgrade() {
+                stack.set_visible_child_name(name);
+            }
+        });
+        body.append(&button);
+        entries.push((format!("{name} {description}").to_lowercase(), button));
+    }
+    let empty = label("No matching settings. Try another search.", "copy");
     empty.set_visible(false);
     body.append(&empty);
-    search.connect_search_changed(move |entry| {
-        let found = "appearance color scheme theme system light dark"
-            .contains(&entry.text().trim().to_lowercase());
-        group.set_visible(found);
+    search.connect_search_changed(move |field| {
+        let query = field.text().trim().to_lowercase();
+        let mut found = false;
+        for (terms, button) in &entries {
+            let show = query.split_whitespace().all(|part| terms.contains(part));
+            found |= show;
+            button.set_visible(show);
+        }
         empty.set_visible(!found);
     });
-    choice.connect_selected_notify(move |choice| {
-        let theme = match choice.selected() {
-            1 => Theme::Light,
-            2 => Theme::Dark,
-            _ => Theme::System,
-        };
-        apply(theme);
-        choice.set_sensitive(false);
-        let choice = choice.clone();
-        let status = status.clone();
-        gtk::glib::spawn_future_local(async move {
-            let result = relm4::spawn_blocking(move || theme.save()).await;
-            if matches!(result, Ok(Ok(()))) {
-                status.set_label("");
-            } else {
-                eprintln!("event=theme_save_failed");
-                status.set_label("Theme applied for this session only. Could not save settings.");
-            }
-            choice.set_sensitive(true);
-        });
-    });
-    search
+    parent.append(&scroll(&body));
 }
 
-fn navigation(root: &adw::ApplicationWindow, stack: &gtk::Stack, search: &gtk::SearchEntry) {
-    let actions = gtk::gio::SimpleActionGroup::new();
-    let shortcuts = gtk::ShortcutController::new();
-    shortcuts.set_propagation_phase(gtk::PropagationPhase::Capture);
-    for (name, key, page) in [
-        ("dashboard", gtk::gdk::Key::_1, "Dashboard"),
-        ("hardware", gtk::gdk::Key::_2, "Hardware"),
-        ("nitro", gtk::gdk::Key::_4, "Nitro"),
-        ("monitor", gtk::gdk::Key::_3, "Monitor"),
-        ("settings", gtk::gdk::Key::comma, "Settings"),
-        ("search", gtk::gdk::Key::f, "Settings"),
-    ] {
-        if stack.child_by_name(page).is_none() {
-            continue;
-        }
-        let action = gtk::gio::SimpleAction::new(name, None);
-        let stack = stack.downgrade();
-        let search = search.downgrade();
-        action.connect_activate(move |_, _| {
-            if let Some(stack) = stack.upgrade() {
-                stack.set_visible_child_name(page);
-                if name == "search"
-                    && let Some(entry) = search.upgrade()
-                {
-                    entry.grab_focus();
-                    entry.select_region(0, -1);
-                }
-            }
-        });
-        actions.add_action(&action);
-        shortcuts.add_shortcut(gtk::Shortcut::new(
-            Some(gtk::KeyvalTrigger::new(
-                key,
-                gtk::gdk::ModifierType::CONTROL_MASK,
-            )),
-            Some(gtk::NamedAction::new(&format!("nav.{name}"))),
-        ));
-    }
-    root.insert_action_group("nav", Some(&actions));
-    root.add_controller(shortcuts);
-}
-
+struct App;
 impl SimpleComponent for App {
     type Init = ();
-    type Input = Message;
+    type Input = ();
     type Output = ();
     type Root = adw::ApplicationWindow;
     type Widgets = ();
-
     fn init_root() -> Self::Root {
         adw::ApplicationWindow::builder()
             .title("TuxDeck")
-            .default_width(940)
-            .default_height(680)
-            .width_request(320)
-            .height_request(320)
+            .icon_name(APP_ID)
+            .default_width(1030)
+            .default_height(740)
+            .width_request(240)
+            .height_request(180)
             .build()
     }
-    fn init(_: (), root: Self::Root, sender: ComponentSender<Self>) -> ComponentParts<Self> {
-        let model = Self::shell(root);
-        relm4::spawn_blocking(move || {
-            let _ = sender.input_sender().send(Message::Ready(
-                Box::new(tuxdeck_core::discover()),
-                Theme::load(),
-            ));
-        });
-        ComponentParts { model, widgets: () }
-    }
-
-    fn update(&mut self, Message::Ready(report, theme): Message, _: ComponentSender<Self>) {
-        self.render(*report, theme);
+    fn init(_: (), root: Self::Root, _: ComponentSender<Self>) -> ComponentParts<Self> {
+        shell(&root);
+        ComponentParts {
+            model: App,
+            widgets: (),
+        }
     }
 }
 
-impl App {
-    fn shell(root: adw::ApplicationWindow) -> Self {
-        let stack = gtk::Stack::builder().vexpand(true).build();
-        let loading = gtk::Label::new(Some("Discovering hardware…"));
-        let dashboard = page(&stack, "Dashboard");
-        dashboard.append(&loading);
-        let nav = gtk::StackSidebar::builder().stack(&stack).build();
-        let split = adw::OverlaySplitView::builder()
-            .sidebar(&nav)
-            .content(&stack)
-            .build();
-        let header = adw::HeaderBar::new();
-        let toggle = gtk::ToggleButton::builder()
-            .icon_name("sidebar-show-symbolic")
-            .tooltip_text("Show navigation")
-            .build();
-        split
-            .bind_property("show-sidebar", &toggle, "active")
-            .bidirectional()
-            .sync_create()
-            .build();
-        header.pack_start(&toggle);
-        let layout = adw::ToolbarView::new();
-        layout.add_top_bar(&header);
-        layout.set_content(Some(&split));
-        root.set_content(Some(&layout));
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-            adw::BreakpointConditionLengthType::MaxWidth,
-            680.,
-            adw::LengthUnit::Sp,
-        ));
-        narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
-        narrow.add_setter(&split, "show-sidebar", Some(&false.to_value()));
-        root.add_breakpoint(narrow);
-        let weak = split.downgrade();
-        stack.connect_visible_child_notify(move |_| {
-            if let Some(view) = weak.upgrade()
+fn column(gap: i32, class: &str) -> gtk::Box {
+    let widget = gtk::Box::new(gtk::Orientation::Vertical, gap);
+    widget.add_css_class(class);
+    widget
+}
+fn label(text: &str, class: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .css_classes([class])
+        .build()
+}
+fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(child)
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build()
+}
+fn logo(size: i32) -> gtk::Picture {
+    let data = gtk::glib::Bytes::from_static(include_bytes!(
+        "../../../assets/icons/io.github.tuxdeck.TuxDeck.svg"
+    ));
+    let stream = gtk::gio::MemoryInputStream::from_bytes(&data);
+    let image = gtk::Picture::new();
+    if let Ok(pix) = gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale(
+        &stream,
+        size,
+        size,
+        true,
+        gtk::gio::Cancellable::NONE,
+    ) {
+        image.set_paintable(Some(&gtk::gdk::Texture::for_pixbuf(&pix)));
+    }
+    image.set_size_request(size, size);
+    image
+}
+fn expanded_only(compact: &gtk::ToggleButton, widget: &impl IsA<gtk::Widget>) {
+    compact
+        .bind_property("active", widget, "visible")
+        .invert_boolean()
+        .sync_create()
+        .build();
+}
+fn nav_button(title: &str, icon: Icon, compact: &gtk::ToggleButton) -> gtk::Button {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    let glyph = icon.image();
+    row.append(&glyph);
+    let text = label(title, "nav-text");
+    expanded_only(compact, &text);
+    row.append(&text);
+    compact
+        .bind_property("active", &glyph, "hexpand")
+        .sync_create()
+        .build();
+    let button = gtk::Button::builder()
+        .tooltip_text(title)
+        .child(&row)
+        .hexpand(true)
+        .css_classes(["route"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(title)]);
+    button
+}
+struct Navigation<'a> {
+    compact: &'a gtk::ToggleButton,
+    stack: &'a gtk::Stack,
+    split: &'a adw::OverlaySplitView,
+}
+impl Navigation<'_> {
+    fn page(&self, parent: &gtk::Box, title: &'static str, icon: Icon) -> gtk::Button {
+        let button = nav_button(title, icon, self.compact);
+        parent.append(&button);
+        let content = column(0, "canvas");
+        if title == "Settings" {
+            directory(&content, self.stack);
+        } else if title == ABOUT {
+            about::render(&content);
+        } else if title == CUSTOM {
+            customization::render(&content);
+        }
+        self.stack.add_named(&content, Some(title));
+        let stack = self.stack.clone();
+        let split = self.split.downgrade();
+        button.connect_clicked(move |_| {
+            stack.set_visible_child_name(title);
+            if let Some(view) = split.upgrade()
                 && view.is_collapsed()
             {
                 view.set_show_sidebar(false);
             }
         });
-        Self {
-            root,
-            stack,
-            dashboard,
-            loading,
+        if self.stack.visible_child_name().as_deref() == Some(title) {
+            button.add_css_class("current");
         }
-    }
-
-    fn render(&self, report: Report, theme: io::Result<Theme>) -> gtk::SearchEntry {
-        let body = &self.dashboard;
-        body.remove(&self.loading);
-        let device = adw::PreferencesGroup::builder()
-            .title("This computer")
-            .build();
-        let nitro = report.nitro_details().map(|details| {
-            let panel = page(&self.stack, "Nitro");
-            let evidence = adw::PreferencesGroup::builder()
-                .title("AN515-56 · Read-only evidence")
-                .description("Manufacturer controls are locked. Values were read at startup.")
-                .build();
-            for (key, value) in details {
-                row(&evidence, key, &value);
+        let weak = button.downgrade();
+        self.stack.connect_visible_child_name_notify(move |stack| {
+            if let Some(button) = weak.upgrade() {
+                if stack.visible_child_name().as_deref() == Some(title) {
+                    button.add_css_class("current");
+                } else {
+                    button.remove_css_class("current");
+                }
             }
-            controls::services(&panel);
-            monitor::cooling(&panel);
-            curve::install(&panel);
-            controls::nitro_sensors(&panel, &report);
-            panel.append(&evidence);
-            let interfaces = adw::PreferencesGroup::builder()
-                .title("Hardware interfaces")
-                .build();
-            panel.append(&interfaces);
-            interfaces
         });
-        for (key, value) in report.details {
-            row(&device, key, &value);
-        }
-        body.append(&device);
-        let diagnostics = adw::PreferencesGroup::builder()
-            .title("Hardware availability")
-            .build();
-        let inputs = adw::PreferencesGroup::builder()
-            .title("Read-only snapshot")
-            .description("Captured when TuxDeck opened")
-            .build();
-        let mut available = false;
-        for cap in report.snapshot.capabilities {
-            if let Some(group) = &nitro {
-                if controls::SENSORS.contains(&cap.feature) {
-                    continue;
-                }
-                if cap.feature.is_nitro_diagnostic() {
-                    row(group, cap.feature.label(), &cap.detail);
-                    continue;
-                }
-                if matches!(
-                    cap.feature,
-                    tuxdeck_core::Feature::FanControl | tuxdeck_core::Feature::FanSpeed
-                ) {
-                    row(group, cap.feature.label(), &cap.detail);
+        button
+    }
+    fn group(
+        &self,
+        footer: &gtk::Box,
+        menu: &gtk::ScrolledWindow,
+        list: &gtk::Box,
+        title: &'static str,
+        icon: Icon,
+        has_page: bool,
+    ) -> gtk::Box {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        footer.append(&row);
+        self.compact.connect_active_notify({
+            let row = row.downgrade();
+            move |button| {
+                if let Some(row) = row.upgrade() {
+                    row.set_orientation(if button.is_active() {
+                        gtk::Orientation::Vertical
+                    } else {
+                        gtk::Orientation::Horizontal
+                    });
                 }
             }
-            if cap.access == Access::ReadOnly {
-                available = true;
-                row(&inputs, cap.feature.label(), &cap.detail);
+        });
+        let children = column(3, "branches");
+        let reveal = gtk::Revealer::builder()
+            .child(&children)
+            .transition_duration(140)
+            .build();
+        list.append(&reveal);
+        let adjustment = menu.vadjustment();
+        reveal.connect_child_revealed_notify(move |panel| {
+            if panel.is_child_revealed() {
+                let first = adjustment.upper() - f64::from(panel.height());
+                adjustment.set_value(first.max(0.));
+            }
+        });
+        let toggle = gtk::ToggleButton::builder()
+            .icon_name("pan-up-symbolic")
+            .tooltip_text(format!("Show or hide {title} pages"))
+            .css_classes(["route"])
+            .build();
+        let main = if has_page {
+            self.page(&row, title, icon)
+        } else {
+            let button = nav_button(title, icon, self.compact);
+            row.append(&button);
+            button
+        };
+        if !has_page {
+            let control = toggle.clone();
+            main.connect_clicked(move |_| control.set_active(!control.is_active()));
+        }
+        toggle.connect_toggled(move |b| {
+            reveal.set_reveal_child(b.is_active());
+            b.set_icon_name(if b.is_active() {
+                "pan-down-symbolic"
             } else {
-                row(&diagnostics, cap.feature.label(), &cap.detail);
+                "pan-up-symbolic"
+            });
+        });
+        row.prepend(&toggle);
+        let weak_main = main.downgrade();
+        let weak_toggle = toggle.downgrade();
+        self.compact.connect_active_notify(move |button| {
+            if let (Some(main), Some(toggle)) = (weak_main.upgrade(), weak_toggle.upgrade()) {
+                if let Some(row) = main.parent().and_downcast::<gtk::Box>() {
+                    row.reorder_child_after(
+                        &toggle,
+                        if button.is_active() {
+                            None
+                        } else {
+                            Some(&main)
+                        },
+                    );
+                }
             }
-        }
-        body.append(&diagnostics);
-        if available {
-            let hardware = page(&self.stack, "Hardware");
-            hardware.append(&inputs);
-            if nitro.is_none() {
-                controls::services(&hardware);
-            }
-            controls::install(&hardware);
-        }
-        monitor::install(&self.stack);
-        let search = settings(&self.stack, theme);
-        navigation(&self.root, &self.stack, &search);
-        search
+        });
+        row.reorder_child_after(&toggle, Some(&main));
+        children
     }
 }
-
+// Respond to the space left after navigation, including a manually hidden sidebar.
+fn sheet(parent: &gtk::Box, body: &gtk::Box, rows: &[&gtk::Box]) {
+    let bin = adw::BreakpointBin::builder()
+        .child(&scroll(body))
+        .vexpand(true)
+        .build();
+    let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        520.,
+        adw::LengthUnit::Sp,
+    ));
+    for row in rows {
+        compact.add_setter(
+            *row,
+            "orientation",
+            Some(&gtk::Orientation::Vertical.to_value()),
+        );
+    }
+    bin.add_breakpoint(compact);
+    parent.append(&bin);
+}
+fn card(parent: &gtk::Box, heading: &str) -> gtk::Box {
+    let block = column(12, "panel");
+    block.append(&label(heading, "section"));
+    parent.append(&block);
+    block
+}
+fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
+    let css = gtk::CssProvider::new();
+    let style = adw::StyleManager::default();
+    let palette = css.clone();
+    let refresh = move |style: &adw::StyleManager| {
+        let colors = if style.is_dark() {
+            include_str!("dark.css")
+        } else {
+            include_str!("light.css")
+        };
+        palette.load_from_string(&format!("{colors}\n{}", include_str!("deck.css")));
+    };
+    refresh(&style);
+    style.connect_dark_notify(refresh);
+    gtk::style_context_add_provider_for_display(
+        &gtk::prelude::WidgetExt::display(root),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    root.add_css_class("deck");
+    let stack = gtk::Stack::builder().vexpand(true).build();
+    let compact = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Collapse sidebar")
+        .css_classes(["route"])
+        .build();
+    let sidebar = column(0, "rail");
+    let rail = column(5, "routes");
+    let brand = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    brand.append(&logo(36));
+    let name = label("TuxDeck", "brand");
+    expanded_only(&compact, &name);
+    brand.append(&name);
+    brand.set_halign(gtk::Align::Center);
+    rail.append(&brand);
+    let menu = scroll(&rail);
+    sidebar.append(&menu);
+    let footer = column(0, "rail-footer");
+    sidebar.append(&footer);
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&sidebar)
+        .content(&stack)
+        .min_sidebar_width(208.)
+        .sidebar_width_fraction(0.32)
+        .max_sidebar_width(265.)
+        .vexpand(true)
+        .build();
+    let weak_split = split.downgrade();
+    compact.connect_active_notify(move |button| {
+        let Some(split) = weak_split.upgrade() else {
+            return;
+        };
+        if button.is_active() {
+            sidebar.add_css_class("mini");
+            split.set_min_sidebar_width(68.);
+            split.set_max_sidebar_width(68.);
+            button.set_tooltip_text(Some("Expand sidebar"));
+        } else {
+            sidebar.remove_css_class("mini");
+            split.set_max_sidebar_width(265.);
+            split.set_min_sidebar_width(208.);
+            button.set_tooltip_text(Some("Collapse sidebar"));
+        }
+    });
+    let nav = Navigation {
+        compact: &compact,
+        stack: &stack,
+        split: &split,
+    };
+    for (section, pages) in [
+        ("OVERVIEW", &[("Dashboard", Icon::Dashboard)][..]),
+        (
+            "HARDWARE",
+            &[
+                ("Fan Control", Icon::Fan),
+                ("Keyboard Backlit", Icon::Keyboard),
+                ("Brightness", Icon::Sun),
+            ][..],
+        ),
+    ] {
+        let heading = label(section, "eyebrow");
+        expanded_only(&compact, &heading);
+        rail.append(&heading);
+        for &(title, icon) in pages {
+            nav.page(&rail, title, icon);
+        }
+    }
+    let spacer = column(0, "rail-gap");
+    spacer.set_vexpand(true);
+    rail.append(&spacer);
+    let sub = nav.group(&footer, &menu, &rail, "Settings", Icon::Settings, true);
+    for &(name, icon, _) in SETTINGS {
+        nav.page(&sub, name, icon);
+    }
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    bar.add_css_class("topline");
+    bar.append(&gtk::WindowControls::new(gtk::PackType::Start));
+    let toggle = gtk::ToggleButton::builder()
+        .icon_name("sidebar-show-symbolic")
+        .tooltip_text("Show navigation")
+        .css_classes(["route"])
+        .build();
+    split
+        .bind_property("show-sidebar", &toggle, "active")
+        .bidirectional()
+        .sync_create()
+        .build();
+    toggle.set_visible(false);
+    bar.append(&toggle);
+    bar.append(&compact);
+    let title = label("Dashboard", "bar-title");
+    title.set_hexpand(true);
+    title.set_lines(1);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    stack
+        .bind_property("visible-child-name", &title, "label")
+        .sync_create()
+        .build();
+    bar.append(&title);
+    bar.append(&gtk::WindowControls::new(gtk::PackType::End));
+    let handle = gtk::WindowHandle::new();
+    handle.set_child(Some(&bar));
+    let layout = column(0, "frame-deck");
+    layout.append(&handle);
+    layout.append(&split);
+    root.set_content(Some(&layout));
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        720.,
+        adw::LengthUnit::Sp,
+    ));
+    narrow.add_setter(&split, "collapsed", Some(&true.to_value()));
+    narrow.add_setter(&split, "show-sidebar", Some(&false.to_value()));
+    narrow.add_setter(&compact, "active", Some(&false.to_value()));
+    narrow.add_setter(&compact, "visible", Some(&false.to_value()));
+    narrow.add_setter(&toggle, "visible", Some(&true.to_value()));
+    root.add_breakpoint(narrow);
+    stack
+}
 fn main() -> ExitCode {
     // Check real, effective, saved and filesystem UID before initializing GTK.
     let allowed = fs::read_to_string("/proc/self/status").is_ok_and(|s| non_root(&s));
@@ -320,7 +459,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     gtk::gdk::set_allowed_backends("wayland");
-    RelmApp::new("io.github.tuxdeck.TuxDeck").run::<App>(());
+    RelmApp::new(APP_ID).run::<App>(());
     ExitCode::SUCCESS
 }
 
