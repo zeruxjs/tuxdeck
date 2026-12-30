@@ -93,3 +93,39 @@ panel enrollment and range checks. Other actions retain their system policies.
 Removing the desktop package removes this rule. The GUI stays unprivileged.
 After confirmation it runs pkexec with fixed arguments for dpkg to purge
 only tuxdeck. No user-provided package name, path or shell command is accepted.
+
+## Session worker and clipboard
+
+The bundled integration runs inside GNOME Shell with session access.
+Review it as trusted desktop code. Keep all history inside Shell while
+active. Bus presence and the open-menu request convey no clipboard data
+or authority. Untrusted local clients may trigger UI or disrupt routing.
+The fallback desktop owns history through GTK and GDK. Capture defaults
+off. A separate opt-in key prevents carrying over legacy extension consent.
+Clipboard data stays out of logs, notifications and persistent storage.
+The menu sends numbered sizes to the GNOME Shell name owner. Opt-in text
+previews can expose short entries in full to that session peer. The name
+is a routing check, not proof of process identity. A malicious session app
+could claim it in the absence of the shell. Leave previews off on untrusted
+sessions. Hide previews overrides the tray preference. Private mode hides
+all entry rows. Only the picker and settings links go to other tray hosts.
+ Untrusted data is size bounded and transfers time out.
+Text is displayed as plain text. PNG payloads are offered back to the
+clipboard without image decoding. Any local session client can invoke
+tray actions and read the aggregate resource summary. No tray action
+authorizes privileged work.
+
+MIME sensitivity markers are advisory. Per-app exclusions are unavailable. A malicious
+or unmarked source can evade them. History is visible to anyone with
+access to the unlocked session and potentially in swap or crash dumps.
+Use private mode before handling sensitive content. Hiding previews alone
+does not protect stored text. Replace sensitive contents before resuming capture. Clearing history does
+not clear the current selection, which can be offered again on focus.
+
+Fallback cross-app recording requires an explicit user action and a successful
+portal grant on a dedicated connection. Never omit the zero input device
+mask. Reject any screen stream, device access or missing clipboard grant.
+Treat SelectionOwnerChanged as untrusted data. Match the portal sender and
+session path, bound formats and reads, and never log payloads. On private
+mode, cancel pending reads and end the session. Do not restore permission
+automatically. The resource worker does not receive clipboard descriptors.

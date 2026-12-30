@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=TuxDeck Background
+Exec=/usr/libexec/tuxdeck-background
+TryExec=/usr/libexec/tuxdeck-background
+NoDisplay=true
+Terminal=false

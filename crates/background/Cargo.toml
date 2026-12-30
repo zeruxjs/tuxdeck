@@ -1,0 +1,13 @@
+[package]
+name = "tuxdeck-background"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
+[dependencies]
+gio.workspace = true
+tuxdeck-clipboard.workspace = true
+tuxdeck-ipc.workspace = true
+tuxdeck-monitoring.workspace = true

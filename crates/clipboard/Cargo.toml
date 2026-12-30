@@ -7,3 +7,7 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+gio.workspace = true
+futures-channel = "0.3.34"

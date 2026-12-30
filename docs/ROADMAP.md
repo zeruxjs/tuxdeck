@@ -1,5 +1,30 @@
 # Delivery plan
 
+0.1.15 distinguishes missing package files, pending GNOME discovery, global extension disablement and activation failures. Activation waits for discovery and respects per-user opt-out. Live verification pending.
+
+0.1.14 bundles GNOME Shell 50 panel menus and opt-in cross-app history.
+Pending live verification of activation, upgrades with integration disabled,
+background capture, privacy transitions and tray fallback.
+
+0.1.13 adds optional XDG Clipboard access across apps and a tray preview
+permission action. GNOME grant, transfer, cancellation and revocation
+remain unverified in a live session.
+
+0.1.12 introduces the compact clipboard picker, GNOME tray actions, icon
+styles, custom input styling and a title bar app menu. Clipboard now uses
+one full-height page container. Visual and desktop integration review is pending.
+
+0.1.11 adds a dedicated clipboard tray icon while history is enabled.
+Panel placement and interaction await desktop verification.
+
+0.1.10 replaces the earlier extension approach with native GTK clipboard
+history, search, pinning, restore, expiry and optional PNG capture. Capture
+is limited to clipboard offers while focused. Global capture, source app
+exclusions and runtime verification remain open.
+
+0.1.8–0.1.9 introduced the tray, session worker, CPU and memory sampling
+and privacy controls. See [session design](architecture/background.md).
+
 0.1.7 adopts MIT for the application and services. The separate kernel
 driver retains GPL-2.0-only. Store publication remains optional.
 

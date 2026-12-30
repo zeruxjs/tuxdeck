@@ -1,4 +1,8 @@
+mod background;
+mod history;
 mod icons;
+mod integration;
+mod tray;
 use icons::Icon;
 mod about;
 mod customization;
@@ -7,11 +11,21 @@ use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent, adw, adw:
 use std::{env, fs, process::ExitCode};
 
 const APP_ID: &str = "io.github.tuxdeck.TuxDeck";
+const APP_ICON: &str = "tuxdeck";
+const CLIPBOARD_ICON: &str = "tuxdeck-clipboard";
 const CUSTOM: &str = "Customization";
 const ABOUT: &str = "About TuxDeck";
 const SETTINGS: &[(&str, Icon, &str)] = &[
-    (CUSTOM, Icon::Customize, "Appearance, theme and animations"),
-    ("Clipboard", Icon::Clipboard, "In development"),
+    (
+        CUSTOM,
+        Icon::Customize,
+        "Appearance, animations, tray, background process and privacy",
+    ),
+    (
+        "Clipboard",
+        Icon::Clipboard,
+        "History, privacy, images and retention",
+    ),
     ("Create a device group", Icon::Create, "In development"),
     ("Join a device group", Icon::Join, "In development"),
     (
@@ -76,7 +90,7 @@ impl SimpleComponent for App {
     fn init_root() -> Self::Root {
         adw::ApplicationWindow::builder()
             .title("TuxDeck")
-            .icon_name(APP_ID)
+            .icon_name(APP_ICON)
             .default_width(1030)
             .default_height(740)
             .width_request(240)
@@ -114,9 +128,7 @@ fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
         .build()
 }
 fn logo(size: i32) -> gtk::Picture {
-    let data = gtk::glib::Bytes::from_static(include_bytes!(
-        "../../../assets/icons/io.github.tuxdeck.TuxDeck.svg"
-    ));
+    let data = gtk::glib::Bytes::from_static(include_bytes!("../../../assets/icons/tuxdeck.svg"));
     let stream = gtk::gio::MemoryInputStream::from_bytes(&data);
     let image = gtk::Picture::new();
     if let Ok(pix) = gtk::gdk_pixbuf::Pixbuf::from_stream_at_scale(
@@ -159,6 +171,7 @@ fn nav_button(title: &str, icon: Icon, compact: &gtk::ToggleButton) -> gtk::Butt
     button
 }
 struct Navigation<'a> {
+    history: std::cell::RefCell<Option<std::rc::Rc<history::Panel>>>,
     compact: &'a gtk::ToggleButton,
     stack: &'a gtk::Stack,
     split: &'a adw::OverlaySplitView,
@@ -168,7 +181,11 @@ impl Navigation<'_> {
         let button = nav_button(title, icon, self.compact);
         parent.append(&button);
         let content = column(0, "canvas");
-        if title == "Settings" {
+        if title == "Clipboard" {
+            self.history.replace(background::clipboard(&content));
+        } else if title == "Dashboard" {
+            background::dashboard(&content);
+        } else if title == "Settings" {
             directory(&content, self.stack);
         } else if title == ABOUT {
             about::render(&content);
@@ -309,6 +326,51 @@ fn card(parent: &gtk::Box, heading: &str) -> gtk::Box {
     parent.append(&block);
     block
 }
+fn app_menu(
+    root: &adw::ApplicationWindow,
+    stack: &gtk::Stack,
+    split: &adw::OverlaySplitView,
+) -> gtk::MenuButton {
+    let actions = gtk::gio::SimpleActionGroup::new();
+    let about = gtk::gio::SimpleAction::new("about", None);
+    let pages = stack.downgrade();
+    let view = split.downgrade();
+    about.connect_activate(move |_, _| {
+        if let Some(stack) = pages.upgrade() {
+            stack.set_visible_child_name(ABOUT);
+        }
+        if let Some(split) = view.upgrade()
+            && split.is_collapsed()
+        {
+            split.set_show_sidebar(false);
+        }
+    });
+    actions.add_action(&about);
+    let quit = gtk::gio::SimpleAction::new("quit", None);
+    let window = root.downgrade();
+    quit.connect_activate(move |_, _| {
+        if let Some(app) = window.upgrade().and_then(|w| w.application()) {
+            app.quit();
+        }
+    });
+    actions.add_action(&quit);
+    root.insert_action_group("deck", Some(&actions));
+    if let Some(app) = gtk::gio::Application::default().and_downcast::<gtk::Application>() {
+        app.set_accels_for_action("deck.quit", &["<Control>q"]);
+    }
+    let model = gtk::gio::Menu::new();
+    model.append(Some(ABOUT), Some("deck.about"));
+    model.append(Some("Quit TuxDeck"), Some("deck.quit"));
+    let child = gtk::Box::new(gtk::Orientation::Horizontal, 3);
+    child.append(&logo(25));
+    child.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    gtk::MenuButton::builder()
+        .child(&child)
+        .menu_model(&model)
+        .tooltip_text("TuxDeck menu · About and Quit")
+        .css_classes(["app-menu"])
+        .build()
+}
 fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     let css = gtk::CssProvider::new();
     let style = adw::StyleManager::default();
@@ -374,6 +436,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
         }
     });
     let nav = Navigation {
+        history: Default::default(),
         compact: &compact,
         stack: &stack,
         split: &split,
@@ -403,7 +466,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     for &(name, icon, _) in SETTINGS {
         nav.page(&sub, name, icon);
     }
-    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 5);
     bar.add_css_class("topline");
     bar.append(&gtk::WindowControls::new(gtk::PackType::Start));
     let toggle = gtk::ToggleButton::builder()
@@ -419,6 +482,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     toggle.set_visible(false);
     bar.append(&toggle);
     bar.append(&compact);
+    bar.append(&app_menu(root, &stack, &split));
     let title = label("Dashboard", "bar-title");
     title.set_hexpand(true);
     title.set_lines(1);
@@ -433,6 +497,10 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     handle.set_child(Some(&bar));
     let layout = column(0, "frame-deck");
     layout.append(&handle);
+    background::notice(&layout, false);
+    if integration::gnome() {
+        background::notice(&layout, true);
+    }
     layout.append(&split);
     root.set_content(Some(&layout));
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -446,6 +514,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     narrow.add_setter(&compact, "visible", Some(&false.to_value()));
     narrow.add_setter(&toggle, "visible", Some(&true.to_value()));
     root.add_breakpoint(narrow);
+    tray::install(root, &stack, nav.history.into_inner());
     stack
 }
 fn main() -> ExitCode {
@@ -460,6 +529,7 @@ fn main() -> ExitCode {
     }
     gtk::gdk::set_allowed_backends("wayland");
     RelmApp::new(APP_ID).run::<App>(());
+    gtk::gio::Settings::sync();
     ExitCode::SUCCESS
 }
 

@@ -11,4 +11,7 @@ fi
 
 export GDK_BACKEND=wayland
 
+export GSETTINGS_SCHEMA_DIR="$PWD/target/dev-schemas"
+mkdir -p "$GSETTINGS_SCHEMA_DIR"
+glib-compile-schemas --strict --targetdir="$GSETTINGS_SCHEMA_DIR" packaging/desktop
 exec cargo run --locked -p tuxdeck-desktop "$@"

@@ -191,3 +191,24 @@ mod tests {
         assert_eq!(rate([3, 7], [1, 3], Duration::ZERO, 1.), None);
     }
 }
+
+/// Aggregate CPU only. Background sampling never scans tasks, devices or networks.
+#[derive(Default)]
+pub struct Aggregate(Option<[u64; 8]>);
+impl Aggregate {
+    pub fn summary(&mut self) -> String {
+        let next = read("/proc/stat").and_then(|s| cpu(s.lines().next()?).map(|(_, v)| v));
+        let usage = next
+            .zip(self.0)
+            .and_then(|(now, old)| utilization(&now, &old));
+        self.0 = next;
+        let cpu = usage.map_or_else(|| "—".to_owned(), |v| format!("{v:.0}%"));
+        let mut frame = Frame::default();
+        frame.memory(&read("/proc/meminfo").unwrap_or_default());
+        let memory = frame
+            .rows
+            .first()
+            .map_or("Unavailable", |r| r.text.as_str());
+        format!("CPU {cpu}   ·   Memory {memory}")
+    }
+}

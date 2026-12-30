@@ -15,14 +15,16 @@
       <li>Choose a light or dark theme or follow the desktop preference.</li>
       <li>Reduce motion automatically when power saver is active.</li>
       <li>Find settings by name and switch to compact navigation.</li>
+      <li>Search, pin and restore text and PNG clipboard entries inside TuxDeck.</li>
+      <li>Watch CPU and memory usage with an independent session worker.</li>
       <li>Inspect detected hardware with tuxdeck-cli discover.</li>
     </ul>
-    <p>Hardware panels and device groups are under development. Optional services
+    <p>Hardware panels and device groups are under development. Optional hardware services
     and sensor drivers are distributed separately. The desktop package adds
     login startup and a local administrator policy for enrolled panel brightness.</p>
   </description>
   <launchable type="desktop-id">io.github.tuxdeck.TuxDeck.desktop</launchable>
-  <icon type="stock">io.github.tuxdeck.TuxDeck</icon>
+  <icon type="stock">tuxdeck</icon>
   <categories><category>Settings</category><category>HardwareSettings</category></categories>
   <keywords><keyword>Wayland</keyword><keyword>Hardware</keyword><keyword>Customization</keyword></keywords>
   <provides><binary>tuxdeck</binary><binary>tuxdeck-cli</binary></provides>

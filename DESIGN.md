@@ -65,3 +65,36 @@ tiled windows. Resize across both breakpoints with the sidebar open and
 closed. Check large fonts, keyboard focus, touch, both palettes, live
 power-saver changes, preference restoration and modal overflow. Document
 which environments were actually exercised.
+
+## Session controls
+
+Place the primary clipboard switch first. Show integration availability
+separately from the requested recording preference. Never put clipboard
+contents in the tray title or notifications. Keep Quit explicit about its
+scope and make the desktop recoverable if the tray host disappears.
+
+Keep close behavior, app icon visibility, worker permission and reminder
+visibility separate. Make the icon lock visible while close-to-tray is on.
+List affected features in the expandable notice. Dismissing the notice
+must never change feature settings or worker permission.
+
+## Controls and trays
+
+Use one expanding scroller per page. Keep secondary lists bounded so a
+long history leaves other preferences reachable. Use a shared input
+surface, rounded corners, mint focus indication, and native keyboard
+behavior for dropdowns, switches, search fields and number controls.
+Keep the logo menu beside the sidebar toggle. Quit and window close have
+distinct meanings when close-to-tray is enabled.
+
+Use application-owned icon names (tuxdeck and tuxdeck-clipboard) with
+plain and filled symbolic variants. Do not couple icon filenames to the
+hosting provider. Preserve existing desktop and D-Bus identifiers across
+artwork changes. Keep tray labels private by default.
+
+## Desktop integration
+
+Use one panel owner at a time. Keep app and clipboard icon visibility
+independent. Show connection status separately from the saved preference.
+List affected features in a dismissible notice. Dismissal never enables
+access. Only the open local history menu may show native text previews.

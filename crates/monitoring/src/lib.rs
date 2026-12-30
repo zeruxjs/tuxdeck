@@ -1,5 +1,6 @@
 //! Unprivileged, on-demand Linux monitoring. Call sample on a worker thread.
 mod counters;
+pub use counters::Aggregate;
 mod devices;
 pub use devices::cooling_frame;
 mod tasks;

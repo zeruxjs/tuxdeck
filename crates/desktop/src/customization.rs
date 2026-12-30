@@ -118,5 +118,78 @@ pub(super) fn render(parent: &gtk::Box) {
             apply_motion(value, &power);
         },
     );
-    sheet(parent, &body, &[&appearance, &motion]);
+    let mut rows = vec![appearance, motion];
+    body.append(&label("Privacy & background activity", "section"));
+    if let Some(settings) = background::preferences(&body) {
+        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let design = gtk::DropDown::from_strings(&["Colored", "Plain", "Filled"]);
+        design.add_css_class("choice");
+        settings.bind("tray-design", &design, "selected").build();
+        rows.push(background::setting(
+            &panel,
+            "Tray Icon Design",
+            "Choose the style for TuxDeck and Clipboard icons.",
+            &design,
+        ));
+        let panel = column(0, "settings-list");
+        body.append(&panel);
+        rows.push(background::switch(
+            &panel,
+            &settings,
+            "keep-running",
+            "Keep App Running",
+            "Close the window to the tray. Without a supported tray, close exits TuxDeck.",
+        ));
+        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let tray = gtk::Switch::new();
+        tray.set_halign(gtk::Align::Start);
+        rows.push(background::setting(
+            &panel,
+            "Show on Top",
+            "Show the TuxDeck icon in the system tray. Required while Keep App Running is on.",
+            &tray,
+        ));
+        let weak = tray.downgrade();
+        let sync = move |s: &gtk::gio::Settings| {
+            if let Some(toggle) = weak.upgrade() {
+                let keep = s.boolean("keep-running");
+                let show = s.boolean("show-tray");
+                toggle.set_sensitive(!keep && s.is_writable("show-tray"));
+                toggle.set_active(keep || show);
+            }
+        };
+        sync(&settings);
+        settings.connect_changed(None, move |s, key| {
+            if matches!(key, "keep-running" | "show-tray") {
+                sync(s);
+            }
+        });
+        let prefs = settings.clone();
+        tray.connect_state_set(move |toggle, show| {
+            if !prefs.boolean("keep-running") && prefs.set_boolean("show-tray", show).is_ok() {
+                toggle.set_state(show);
+            } else {
+                toggle.set_state(prefs.boolean("keep-running") || prefs.boolean("show-tray"));
+            }
+            gtk::glib::Propagation::Stop
+        });
+        for (key, title, help) in [
+            (
+                "background",
+                "Background Process",
+                "Let monitoring continue after Quit. When off, quitting stops monitoring. GNOME clipboard history can also continue.",
+            ),
+            (
+                "background-notice",
+                "Show Background Process Notice",
+                "Show a reminder at startup when background access is off and enabled features will stop on Quit.",
+            ),
+        ] {
+            panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            rows.push(background::switch(&panel, &settings, key, title, help));
+        }
+        integration::preferences(&body, &settings, &mut rows);
+    }
+
+    sheet(parent, &body, &rows.iter().collect::<Vec<_>>());
 }

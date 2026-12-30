@@ -24,7 +24,7 @@ fn native_settings_navigation() -> Result<(), Box<dyn std::error::Error>> {
         assert_eq!(stack.visible_child_name().as_deref(), Some(name));
         assert_eq!(
             page.first_child().is_some(),
-            matches!(name, "Settings" | ABOUT | CUSTOM)
+            matches!(name, "Settings" | "Clipboard" | ABOUT | CUSTOM)
         );
     }
     root.close();

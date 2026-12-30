@@ -11,3 +11,5 @@ workspace = true
 [dependencies]
 relm4.workspace = true
 tuxdeck-storage.workspace = true
+tuxdeck-clipboard.workspace = true
+tuxdeck-monitoring.workspace = true

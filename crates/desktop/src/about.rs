@@ -113,7 +113,7 @@ pub(super) fn render(parent: &gtk::Box) {
         project.append(&link);
     }
     let access = card(&body, "Permissions");
-    access.append(&label("TuxDeck runs as your user in a Wayland session. The desktop package registers login startup for all users.","copy"));
+    access.append(&label("TuxDeck runs as your user in a Wayland session. The package registers the desktop and a separate user worker at login. CPU and memory monitoring and clipboard history are opt-in. The bundled GNOME integration can capture across apps and keep history in Shell memory after Quit with Background Process on. Control both under Customization.","copy"));
     access.append(&label("Its Polkit rule allows any app run by an active local sudo-group user to request enrolled panel brightness changes without a password. Other actions follow system policy.","copy"));
     let legal = card(&body, "Terms & privacy");
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 10);

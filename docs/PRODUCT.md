@@ -56,6 +56,10 @@ and this device over all later work.
 
 ## Clipboard
 
+Bundle one optional GNOME integration with TuxDeck for native panel
+menus and opt-in clipboard capture. Preserve per-user disablement on
+upgrade. Keep focused GTK access available without Shell integration.
+
 - Text and image clipboard history.
 - Search and pin items.
 - Text snippets.

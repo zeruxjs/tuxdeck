@@ -8,7 +8,7 @@ pub(super) fn removal(body: &gtk::Box) {
         env::current_exe().is_ok_and(|path| path == std::path::Path::new("/usr/bin/tuxdeck"));
     let row = label(
         if installed {
-            "Remove the desktop, CLI and login entry. Personal settings, services and drivers stay on this device."
+            "Remove the desktop, CLI, GNOME integration, session worker and login entries. Sign out to unload Shell code. Personal settings, services and drivers stay on this device."
         } else {
             "You are running a development build. Open the installed application to remove its desktop package."
         },
@@ -31,7 +31,7 @@ pub(super) fn removal(body: &gtk::Box) {
         let dialog = adw::MessageDialog::new(
             Some(&window),
             Some("Uninstall TuxDeck?"),
-            Some("This removes the desktop app, CLI, login startup and password-free brightness rule. Your preferences, services and sensor driver will remain. Administrator approval is required."),
+            Some("This removes the desktop app, CLI, background worker, login startup and password-free brightness rule. Your preferences, services and sensor driver will remain. Administrator approval is required."),
         );
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("remove", "Uninstall");
@@ -48,7 +48,7 @@ pub(super) fn removal(body: &gtk::Box) {
             row.set_label("Waiting for administrator approval…");
             gtk::glib::spawn_future_local(async move {
                 match uninstall().await {
-                    Ok(()) => window.close(),
+                    Ok(()) => {if let Some(app) = window.application() {app.quit();}},
                     Err(error) => {
                         eprintln!("event=uninstall_failed error={error}");
                         row.set_label("Removal was cancelled or failed. Check the package manager and try again.");
