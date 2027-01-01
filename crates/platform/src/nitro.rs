@@ -131,6 +131,17 @@ fn wmi_status(class: &Path, attribute: &str) -> Probe {
         if read(&chip.join("name")).as_deref() != Ok("tuxdeck_nitro") {
             continue;
         }
+        if matches!(attribute, "pwm1" | "pwm2") {
+            use super::fans::{Mode, read_mode};
+            return match read_mode(&chip, if attribute == "pwm1" { 1 } else { 2 }) {
+                (Some(Mode::Firmware), _) => Ok("Firmware automatic · No manual target".into()),
+                (Some(Mode::Maximum), _) => Ok("Firmware maximum · No manual target".into()),
+                (Some(Mode::Manual), Some(percent)) => {
+                    Ok(format!("{percent}% · Manual target, not RPM"))
+                }
+                _ => Err(ErrorKind::InvalidData),
+            };
+        }
         let n = number(&chip.join(attribute))?;
         if matches!(attribute, "temp1_input" | "temp2_input") {
             if !(1000..=125000).contains(&n) {
@@ -145,12 +156,6 @@ fn wmi_status(class: &Path, attribute: &str) -> Probe {
                 2 => Ok("Automatic".into()),
                 _ => Err(ErrorKind::InvalidData),
             };
-        }
-        if matches!(attribute, "pwm1" | "pwm2") {
-            if n > 255 {
-                return Err(ErrorKind::InvalidData);
-            }
-            return Ok(format!("{}% · Reported setting", (n * 100 + 127) / 255));
         }
         if attribute == "keyboard_level" {
             if n > 100 {
@@ -226,7 +231,7 @@ fn cpu(sys: &Path) -> Probe {
     ))
 }
 
-pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>) {
+pub(super) fn identify(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>) {
     let class = sys.join("class");
     let dmi = class.join("dmi/id");
     let params = sys.join("module/acer_wmi/parameters");
@@ -259,6 +264,12 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
         standard_parameters,
         ec_write_support,
     });
+}
+
+pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>) {
+    identify(sys, s, ec_write_support);
+    let class = sys.join("class");
+    let wmi = sys.join("bus/wmi/devices");
     if tuxdeck_hardware::acer::Profile::classify(s) == tuxdeck_hardware::acer::Profile::Observed {
         for (feature, key) in [
             (Feature::NitroCpuFan, "fan1_input"),
@@ -290,11 +301,6 @@ pub(super) fn probe(sys: &Path, s: &mut Snapshot, ec_write_support: Option<bool>
                 }
                 Access::Error(_) if feature == Feature::NitroTimeout => {
                     item.detail = "The firmware did not return a recognized keyboard timeout. No change was made.".into();
-                }
-                Access::ReadOnly
-                    if matches!(feature, Feature::NitroCpuDuty | Feature::NitroGpuDuty) =>
-                {
-                    item.detail.push_str(" · May be inactive in automatic mode");
                 }
                 _ => {}
             }
@@ -481,7 +487,7 @@ mod tests {
         assert_eq!(wmi_status(&t.0, "pwm2_enable"), Err(ErrorKind::InvalidData));
         assert_eq!(
             wmi_status(&t.0, "pwm1").as_deref(),
-            Ok("50% · Reported setting")
+            Ok("Firmware automatic · No manual target")
         );
         assert_eq!(wmi_status(&t.0, "pwm2"), Err(ErrorKind::InvalidData));
         assert_eq!(

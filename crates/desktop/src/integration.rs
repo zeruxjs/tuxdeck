@@ -66,12 +66,18 @@ struct Controls {
     active: Cell<bool>,
     generation: Cell<u64>,
     startup: bool,
+    instructions: Option<gtk::Label>,
 }
 
 impl Controls {
     fn show(&self, text: &str, action: Action) {
-        self.message.set_label(text);
-        self.message.set_tooltip_text(Some(text));
+        if let Some(instructions) = &self.instructions {
+            instructions.set_visible(false);
+        }
+        gio::Settings::unbind(&self.message, "label");
+        self.message.set_label(tr(text));
+        language::bind(&self.message, "label", text);
+        self.message.set_tooltip_text(Some(tr(text)));
         self.action.set(action);
         self.button.set_visible(!matches!(action, Action::None));
         let title = match action {
@@ -80,8 +86,10 @@ impl Controls {
             Action::Enable => "Enable TuxDeck",
             Action::Retry => "Check again",
         };
-        self.button.set_label(title);
-        self.button.set_tooltip_text(Some(title));
+        gio::Settings::unbind(&self.button, "label");
+        self.button.set_label(tr(title));
+        language::bind(&self.button, "label", title);
+        self.button.set_tooltip_text(Some(tr(title)));
     }
     fn refresh(self: &Rc<Self>, manual: bool) {
         let epoch = self.generation.get().wrapping_add(1);
@@ -126,7 +134,10 @@ impl Controls {
                 return;
             }
             if fields.is_empty() {
-                state.show("TuxDeck is installed. Sign out of your desktop and back in so GNOME can find the new extension. TuxDeck will check again at startup.",Action::None);
+                state.show(if state.startup { "TuxDeck will finish GNOME setup at your next login." }else{ "You can keep working. To finish sooner, save your work, open the top-right system menu, choose Power → Log Out, then sign back in to your Linux account." },Action::None);
+                if let Some(instructions) = &state.instructions {
+                    instructions.set_visible(true);
+                }
                 return;
             }
             if fields.get("path").and_then(glib::Variant::str) != Some(DIRECTORY) {
@@ -179,8 +190,9 @@ pub(super) fn bind(
     s: &gio::Settings,
     message: &gtk::Label,
     button: &gtk::Button,
-    startup: bool,
+    instructions: Option<&gtk::Label>,
 ) {
+    let startup = instructions.is_some();
     let master = gio::SettingsSchemaSource::default()
         .and_then(|source| source.lookup("org.gnome.shell", true))
         .filter(|schema| schema.has_key(MASTER))
@@ -194,6 +206,7 @@ pub(super) fn bind(
         active: Cell::new(false),
         generation: Cell::new(0),
         startup,
+        instructions: instructions.cloned(),
     });
     button.set_visible(false);
     let weak = Rc::downgrade(&controls);
@@ -267,8 +280,8 @@ pub(super) fn preferences(body: &gtk::Box, s: &gio::Settings, rows: &mut Vec<gtk
     s.bind("integration-status", &status, "visible")
         .get_only()
         .build();
-    let button = gtk::Button::with_label("Enable in GNOME");
+    let button = gtk::Button::with_label(tr("Enable in GNOME"));
     button.add_css_class("action-deck");
     group.append(&button);
-    bind(body, s, &status, &button, false);
+    bind(body, s, &status, &button, None);
 }

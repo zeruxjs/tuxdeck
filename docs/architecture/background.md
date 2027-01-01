@@ -35,6 +35,13 @@ the background permission. Dismissal is never stored as consent.
 
 ## GNOME Shell 50
 
+A fresh installation during a running Wayland session can be absent from
+the Shell registry until the next normal login. Keep GTK available and
+check again at startup. Never force logout, restart the compositor or
+request a Remote Desktop session on GNOME. GNOME 50 [rejects ReloadExtension](https://github.com/GNOME/gnome-shell/blob/50.0/js/ui/shellDBus.js)
+and [scans extension directories at initialization](https://github.com/GNOME/gnome-shell/blob/50.0/js/ui/extensionSystem.js).
+
+
 One system extension ships inside the DEB. No maintainer script edits
 accounts. GTK checks the installed path through GetExtensionInfo before
 requesting EnableExtension. A per-user first attempt flag prevents repeated
@@ -63,7 +70,7 @@ Private mode hides entries and prevents copying. The menu sends revision
 updates directly to the shell. Placement and activation depend on the host.
 
 Focused mode uses GTK clipboard offers and cancels reads on focus loss.
-The cross-app button opens a dedicated XDG portal connection. It creates a
+On other desktops the cross-app button opens a dedicated XDG portal connection. It creates a
 RemoteDesktop session, selects zero devices, requests Clipboard and starts
 the session with an interactive prompt. It never requests a screen stream
 or saves a restore token. It rejects unexpected device grants, streams

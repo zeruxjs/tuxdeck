@@ -11,7 +11,7 @@ case "${1:-}" in
         pkexec /usr/bin/dpkg --remove tuxdeck-services
         systemctl --user daemon-reload
         exit ;;
-    build|install|update) ;;
+    build|install|update|build-keyboard-recovery|build-keyboard-rgb) ;;
     *) echo "Usage: $0 build|install|update [read-only|test-panel|verified-panel] or remove" >&2; exit 2 ;;
 esac
 [[ $# -le 2 ]] || exit 2
@@ -52,6 +52,17 @@ if [[ $mode != read-only ]]; then
     [[ $kernel =~ ^[a-zA-Z0-9.+_-]+$ ]]
     sed -i "/^ExecStart=/s/$/ --$mode intel_backlight $kernel/" "$unit"
 fi
+if [[ $1 == build-keyboard-recovery || $1 == build-keyboard-rgb ]]; then
+    deb="$PWD/target/tuxdeck-services-keyboard-$mode.deb"
+    flag=--keyboard-recovery
+    if [[ $1 == build-keyboard-rgb ]]; then
+        flag=--keyboard-rgb
+        install -Dm644 packaging/polkit/40-tuxdeck-keyboard.rules "$stage/usr/share/polkit-1/rules.d/40-tuxdeck-keyboard.rules"
+        deb="$PWD/target/tuxdeck-services-rgb-$mode.deb"
+    fi
+    sed -i "/^ExecStart=/s/$/ $flag/" "$unit"
+    echo "ReadWritePaths=-/sys/bus/wmi/devices/7A4DDFE7-5B5D-40B4-8595-4408E0CC7F56/keyboard_lighting" >>"$unit"
+fi
 install -Dm644 packaging/systemd/tuxdeck-agent.service "$stage/usr/lib/systemd/user/tuxdeck-agent.service"
 install -Dm644 packaging/polkit/io.github.tuxdeck.policy "$stage/usr/share/polkit-1/actions/io.github.tuxdeck.policy"
 for item in Hardware1:system-services Session1:services; do
@@ -63,7 +74,7 @@ install -Dm644 packaging/dbus/io.github.tuxdeck.Hardware1.conf "$stage/usr/share
 dpkg-deb --root-owner-group --build "$stage" "$deb"
 dpkg-deb --info "$deb"
 sha256sum "$deb"
-if [[ $1 != build ]]; then
+if [[ $1 == install || $1 == update ]]; then
     pkexec /usr/bin/dpkg --install "$deb"
     systemctl --user daemon-reload
     systemctl --user try-restart tuxdeck-agent.service

@@ -4,6 +4,6 @@
   "description": "TuxDeck panel controls and opt-in clipboard history",
   "settings-schema": "io.github.tuxdeck.Background1",
   "shell-version": ["50"],
-  "version": 1,
+  "version": 2,
   "url": "https://github.com/zeruxjs/tuxdeck"
 }

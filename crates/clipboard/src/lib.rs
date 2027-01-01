@@ -8,7 +8,7 @@ pub const XML: &str = r#"<node><interface name="io.github.tuxdeck.Background1">
 pub fn settings() -> Option<gio::Settings> {
     let source = gio::SettingsSchemaSource::default()?;
     let schema = source.lookup(BUS, true)?;
-    if !schema.has_key("integration-status") {
+    if !schema.has_key("language") {
         return None;
     }
     Some(gio::Settings::new_full(

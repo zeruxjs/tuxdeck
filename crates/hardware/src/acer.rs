@@ -1,6 +1,8 @@
 //! AN515-56 discovery. A match describes observed hardware only.
 //! No EC addresses, firmware commands or write grants exist in this profile.
 use super::Snapshot;
+pub mod fan_protocol;
+pub mod fan_session;
 
 pub fn nitro(snapshot: &Snapshot) -> Option<(&'static str, &'static str)> {
     let id = &snapshot.identity;

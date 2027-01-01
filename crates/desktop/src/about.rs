@@ -7,7 +7,7 @@ const PRIVACY: Lines = include!(concat!(env!("OUT_DIR"), "/privacy.rs"));
 
 fn document(parent: &gtk::Window, title: &str, blocks: Lines) {
     let popup = gtk::Window::builder()
-        .title(title)
+        .title(tr(title))
         .transient_for(parent)
         .modal(true)
         .destroy_with_parent(true)
@@ -22,7 +22,7 @@ fn document(parent: &gtk::Window, title: &str, blocks: Lines) {
         body.append(&line);
     }
     let close = gtk::Button::builder()
-        .label("Done")
+        .label(tr("Done"))
         .css_classes(["action-deck"])
         .build();
     let weak = popup.downgrade();
@@ -72,7 +72,7 @@ pub(super) fn render(parent: &gtk::Box) {
             .unwrap_or("Unknown"),
     );
     detail(&build, "Architecture", env::consts::ARCH);
-    let packages = gtk::Expander::builder().label("Rust packages").build();
+    let packages = gtk::Expander::builder().label(tr("Rust packages")).build();
     let list = column(8, "versions");
     for &(name, version) in PACKAGES {
         detail(&list, name, version);
@@ -85,7 +85,7 @@ pub(super) fn render(parent: &gtk::Box) {
         "copy",
     ));
     let license = gtk::Button::builder()
-        .label("Read MIT License")
+        .label(tr("Read MIT License"))
         .halign(gtk::Align::Start)
         .css_classes(["action-deck"])
         .build();
@@ -107,7 +107,7 @@ pub(super) fn render(parent: &gtk::Box) {
         ("Development roadmap", "/blob/master/docs/ROADMAP.md"),
     ] {
         let url = format!("https://github.com/zeruxjs/tuxdeck{path}");
-        let link = gtk::LinkButton::with_label(&url, title);
+        let link = gtk::LinkButton::with_label(&url, tr(title));
         link.set_halign(gtk::Align::Start);
         link.set_tooltip_text(Some(&url));
         project.append(&link);
@@ -120,7 +120,7 @@ pub(super) fn render(parent: &gtk::Box) {
     actions.set_halign(gtk::Align::Start);
     for (title, blocks) in [("Terms", TERMS), ("Privacy", PRIVACY)] {
         let button = gtk::Button::builder()
-            .label(title)
+            .label(tr(title))
             .css_classes(["action-deck"])
             .build();
         button.connect_clicked(move |button| {

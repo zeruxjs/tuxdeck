@@ -1,4 +1,6 @@
 //! Fixed Linux discovery paths. Never accept caller-selected paths in IPC.
+pub mod fans;
+pub mod lighting;
 mod nitro;
 use std::{
     fs::{self, File},
@@ -158,7 +160,33 @@ fn usb_count(sys: &Path) -> std::io::Result<usize> {
     Ok(count)
 }
 
-fn discover(sys: &Path, run: &Path) -> Snapshot {
+fn fan_conflicts(sys: &Path, run: &Path) -> (Option<bool>, Vec<&'static str>) {
+    // A stale marker may be a false positive. Never infer exclusive ownership.
+    let ec = match read(&sys.join("module/ec_sys/parameters/write_support")).as_deref() {
+        Ok("Y" | "1") => Some(true),
+        Ok("N" | "0") => Some(false),
+        _ => None,
+    };
+    let mut conflicts = Vec::new();
+    if run.join("nbfc_service.pid").exists() || run.join("nbfc_service.socket").exists() {
+        conflicts.push("NBFC runtime marker");
+    }
+    if run.join("fancontrol.pid").exists() {
+        conflicts.push("fancontrol runtime marker");
+    }
+    if ec == Some(true) {
+        conflicts.push("ec_sys write support enabled");
+    }
+    if sys.join("module/linuwu_sense").is_dir() {
+        conflicts.push("Linuwu-Sense module");
+    }
+    if sys.join("module/acer_nitro_ec").is_dir() {
+        conflicts.push("Acer Nitro EC module");
+    }
+    (ec, conflicts)
+}
+
+fn identity(sys: &Path) -> Snapshot {
     let root = sys.join("class");
     let mut data = Snapshot::default();
     let mut field = |name| match read(&root.join("dmi/id").join(name)) {
@@ -179,11 +207,17 @@ fn discover(sys: &Path, run: &Path) -> Snapshot {
             Vec::new()
         }),
     };
+    data.acer_wmi = sys.join("module/acer_wmi").is_dir();
+    data
+}
+
+fn discover(sys: &Path, run: &Path) -> Snapshot {
+    let root = sys.join("class");
+    let mut data = identity(sys);
     match usb_count(sys) {
         Ok(count) => data.usb_devices = Some(count),
         Err(error) => data.issues.push(("USB devices", error.kind())),
     }
-    data.acer_wmi = sys.join("module/acer_wmi").is_dir();
     data.capabilities = vec![
         capability(
             Feature::Battery,
@@ -196,25 +230,7 @@ fn discover(sys: &Path, run: &Path) -> Snapshot {
         capability(Feature::Temperature, sensor(&root, "temp")),
         capability(Feature::FanSpeed, sensor(&root, "fan")),
     ];
-    // A stale marker may be a false positive. Never infer exclusive ownership.
-    let ec = match read(&sys.join("module/ec_sys/parameters/write_support")).as_deref() {
-        Ok("Y" | "1") => Some(true),
-        Ok("N" | "0") => Some(false),
-        _ => None,
-    };
-    let mut conflicts = Vec::new();
-    if run.join("nbfc_service.pid").exists() || run.join("nbfc_service.socket").exists() {
-        conflicts.push("NBFC runtime marker");
-    }
-    if run.join("fancontrol.pid").exists() {
-        conflicts.push("fancontrol runtime marker");
-    }
-    if ec == Some(true) {
-        conflicts.push("ec_sys write support enabled");
-    }
-    if sys.join("module/linuwu_sense").is_dir() {
-        conflicts.push("Linuwu-Sense module");
-    }
+    let (ec, conflicts) = fan_conflicts(sys, run);
     let (access, detail) = if conflicts.is_empty() {
         (Access::Unavailable, "No verified control profile".into())
     } else {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Optional Linux 7.0 hwmon adapter for one audited Acer firmware.
-// No automatic module alias, EC I/O, arbitrary method calls, or write handlers.
+// Default build is read-only. Separate opt-in lighting build has a fixed recovery endpoint.
 #include <linux/dmi.h>
 #include <linux/hwmon.h>
 #include <linux/module.h>
@@ -22,22 +22,7 @@ struct nitro {
 
 };
 
-static bool reference_machine(void)
-{
-	return dmi_match(DMI_SYS_VENDOR, "Acer") &&
-		dmi_match(DMI_PRODUCT_NAME, "Nitro AN515-56") &&
-		dmi_match(DMI_BOARD_NAME, "Scala_TLM") &&
-		dmi_match(DMI_BOARD_VERSION, "V1.10") &&
-		dmi_match(DMI_BIOS_VERSION, "V1.10") &&
-		dmi_match(DMI_BIOS_DATE, "03/28/2024") &&
-		dmi_match(DMI_EC_FIRMWARE_RELEASE, "1.7") &&
-		pci_dev_present((const struct pci_device_id[]) {
-			{ PCI_DEVICE(0x8086, 0x9a49) }, { }
-		}) &&
-		pci_dev_present((const struct pci_device_id[]) {
-			{ PCI_DEVICE(0x10de, 0x1f9d) }, { }
-		});
-}
+#include "reference.h"
 
 /* Firmware WMBH 5: status, little-endian sensor reading, capability bits.
  * WMBH 21 returns the global lighting state without selecting a zone.
@@ -255,6 +240,10 @@ static struct attribute *settings_attrs[] = {
 };
 ATTRIBUTE_GROUPS(settings);
 
+#ifdef TD_LIGHTING
+#include "controller.h"
+#endif
+
 static int probe(struct wmi_device *wdev, const void *context)
 {
 	struct device *hwmon;
@@ -277,6 +266,13 @@ static int probe(struct wmi_device *wdev, const void *context)
 		return err;
 	if ((get_unaligned_le16(reply + 3) & 0x223) != 0x223)
 		return -ENODEV;
+#ifdef TD_LIGHTING
+	if (ACPI_FAILURE(acpi_get_handle(NULL, "\\_SB.PC00.LPCB.EC0", &ec)))
+		return -ENODEV;
+	err = devm_device_add_group(&wdev->dev, lighting_groups[0]);
+	if (err)
+		return err;
+#endif
 	hwmon = devm_hwmon_device_register_with_info(&wdev->dev,
 			"tuxdeck_nitro", n, &chip, nitro_groups);
 	return PTR_ERR_OR_ZERO(hwmon);
@@ -296,4 +292,8 @@ static struct wmi_driver nitro_driver = {
 };
 module_wmi_driver(nitro_driver);
 MODULE_LICENSE("GPL");
+#ifdef TD_LIGHTING
+MODULE_DESCRIPTION("TuxDeck AN515-56 sensors with guarded keyboard recovery");
+#else
 MODULE_DESCRIPTION("TuxDeck AN515-56 read-only WMI sensors");
+#endif

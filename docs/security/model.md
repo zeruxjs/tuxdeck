@@ -129,3 +129,60 @@ Treat SelectionOwnerChanged as untrusted data. Match the portal sender and
 session path, bound formats and reads, and never log payloads. On private
 mode, cancel pending reads and end the session. Do not restore permission
 automatically. The resource worker does not receive clipboard descriptors.
+
+### Cooling lease prototype
+
+Treat owner death as possible after any command. The isolated guard attempts
+automatic mode on both channels after timeout and retains recovery ownership
+on failure. Its 250 ms checks and 1500 ms lease are provisional. A blocked
+firmware call can delay restoration indefinitely. Before deployment verify
+independent thermal protection, caller binding, exclusive ownership, bounded
+firmware response and recovery across suspend and teardown on the exact device.
+
+### Developer CLI 0.1.27
+
+The desktop daemon accepts no developer commands. Local wrappers call fixed
+tool paths with separate arguments. Git and Docker inherit the user's
+configuration and trust boundary, including hooks and remote contexts.
+Manager transactions and public certificate issuance use explicit sudo
+commands. No new Polkit rule, daemon method or password storage is involved.
+The Docker installer is a root-owned, argument-free package file. It
+refuses pre-existing sources, checks the primary signing key and scopes it
+to a repository. Never execute a checkout copy as root.
+
+The package manifest is local install intent, not authorization for
+background actions. SSH imports do not change login policy. Private
+exports require a new path. The port helper uses isolated Python with
+a fixed program, checks the caller and listening socket inode and signals
+via pidfd. Closing a socket after inspection can still race signalling.
+Changes to NetworkManager profiles can interrupt future connectivity.
+Review the [operator guide](../development/cli.md) before privileged use.
+
+### Keyboard recovery
+
+Only the explicit recovery build enables RestoreKeyboardRed. A fixed,
+argument-free system-bus method uses a separate auth_admin Polkit action.
+Panel permissions never authorize lighting. The daemon checks the sender,
+unlocked local Wayland session, sleep epoch, conflicts, driver and baseline.
+The recovery unit permits one writable sysfs file. The driver rechecks the
+board and exact dark snapshot under the WMI lock, permits one fixed target
+and compares all affected fields. A failed write attempts to return to
+the software-enabled dark baseline and latches a fault on failed recovery.
+An acknowledgment cannot verify visible LEDs. The application does not
+expose a command for enabling PSEE, clearing it, or writing raw registers.
+
+### Keyboard effects
+
+SetKeyboardEffect accepts only seven validated tuples across five animations. The daemon requires
+explicit RGB enrollment, interactive Polkit authorization for changes, an
+unlocked local session and unchanged hardware state. The optional module
+compares all 19 bytes under its query lock and preserves the 12 zone bytes.
+A failed write or mismatched readback triggers an attempt to restore the
+previous preset. Failed restoration blocks further access. The default
+sensor has no write endpoint. Never infer physical RGB support from DMI alone.
+
+The RGB service variant grants only set-keyboard-effect to active local
+sudo-group users without repeated prompts. This includes other processes
+running as that user. The rule does not authorize loading drivers, red
+recovery, panel tests or package installation. The service revalidates the
+unlocked seat and the kernel checks the current preset before a write.

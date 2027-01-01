@@ -17,7 +17,7 @@
       <li>Find settings by name and switch to compact navigation.</li>
       <li>Search, pin and restore text and PNG clipboard entries inside TuxDeck.</li>
       <li>Watch CPU and memory usage with an independent session worker.</li>
-      <li>Inspect detected hardware with tuxdeck-cli discover.</li>
+      <li>Inspect detected hardware with tuxdeck discover.</li>
     </ul>
     <p>Hardware panels and device groups are under development. Optional hardware services
     and sensor drivers are distributed separately. The desktop package adds
@@ -27,7 +27,7 @@
   <icon type="stock">tuxdeck</icon>
   <categories><category>Settings</category><category>HardwareSettings</category></categories>
   <keywords><keyword>Wayland</keyword><keyword>Hardware</keyword><keyword>Customization</keyword></keywords>
-  <provides><binary>tuxdeck</binary><binary>tuxdeck-cli</binary></provides>
+  <provides><binary>tuxdeck</binary><binary>tux</binary><binary>tuxdeck-cli</binary></provides>
   <url type="homepage">https://github.com/zeruxjs/tuxdeck</url>
   <url type="vcs-browser">https://github.com/zeruxjs/tuxdeck/tree/master</url>
   <url type="bugtracker">https://github.com/zeruxjs/tuxdeck/issues</url>

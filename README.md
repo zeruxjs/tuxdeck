@@ -3,6 +3,22 @@
 Native Linux control center in early development. Hardware controls depend on
 available services and verified hardware.
 
+## Terminal commands
+
+After installing, run `tuxdeck` to launch the desktop and return to the shell.
+Use `tux` for developer tools and `tuxdeck --help` for desktop and hardware commands.
+Both names accept `version`, `--version` and `-v`.
+
+The DEB includes Bash, Zsh and Fish completions. Open a new shell and press
+Tab after `tuxdeck report save ./` to complete a path. See the
+[CLI guide](docs/development/cli.md) for setup and extension conventions.
+
+Use `tux doctor` to find local developer tools and `tux update --dry-run`
+to preview updates to recorded packages. See the [developer commands](docs/development/cli.md#developer-tools-in-0127)
+for SSH, random strings, TLS, Nginx, Docker, Git, network and package workflows.
+APT normally installs recommended Nginx and Certbot packages. The distribution
+may start a web server on port 80. Use `--no-install-recommends` to skip them.
+
 ## Ubuntu desktop package
 
 Run these commands as your regular user from the repository root. Building
@@ -17,7 +33,7 @@ requires the development dependencies below, Make, Python 3.11+, dpkg-dev, pytho
   to refresh Cargo.lock before rebuilding.
 - `make install` builds and requests Polkit approval to install or
   update the desktop with dpkg. To resolve missing dependencies, install the
-  generated file with `sudo apt install ./build/tuxdeck_0.1.15_amd64.deb`
+  generated file with `sudo apt install ./build/tuxdeck_0.1.37_amd64.deb`
   using your actual filename.
 - Open **Settings → About TuxDeck → Uninstall TuxDeck** in the installed app
   or run `make remove`. Removal requires administrator approval and preserves
@@ -39,7 +55,7 @@ experimental sensor packages in `build/`. Neither is installed by make install.
 The desktop DEB installs and upgrades one TuxDeck integration for GNOME
 Shell 50. TuxDeck requests activation on first launch for each account.
 If the main GNOME Extensions switch is off, review other enabled extensions before turning it on. Sign out and back in for GNOME to discover new files. Check **Settings →
-Customization → Desktop Integration** for status or use **Enable in GNOME**.
+Customization → Desktop Integration** for status or use **Enable TuxDeck**.
 Disabling integration persists through upgrades. Package files remain shared.
 
 **Settings → Clipboard → Enable clipboard history** opts into capture.
@@ -96,7 +112,13 @@ cargo run --locked -p tuxdeck-cli -- fan-preview 30:40,60:70,80:100 30,45,60,80,
 ```
 
 The optional [sensor experiment](docs/hardware/nitro-phase4.md) is separate
-from the desktop build. Manual fan control and curves are simulation only.
+from the desktop build. On the matched Nitro profile, Fan Control displays
+live CPU and GPU RPM, mode and temperature when the adapter is loaded.
+The GPU identity is separate from fan feedback. A dash means no confirmed
+speed. The detail line distinguishes zero from missing data. Choose Both or Separate
+and save or discard local presets. The read-only adapter cannot apply them.
+Manual speed changes and return-to-auto commands remain locked. The live
+mode label comes from both firmware channels, independently of the preset.
 
 See [Ubuntu service deployment](docs/development/services.md) for local
 builds and explicit enrollment. The [compatibility matrix](docs/hardware/compatibility.md)
@@ -131,3 +153,11 @@ endorsement by TuxDeck contributors.
 The separate [Nitro kernel driver](packaging/kernel/an515-56/tuxdeck_nitro.c)
 is GPL-2.0-only. AppStream metadata is CC0-1.0. Third-party components
 retain their own licenses. Review their redistribution terms before shipping.
+
+## Language
+
+Choose **Settings → Customization → Language** to switch the interface immediately.
+English is the default. Hindi and Spanish are partially translated.
+[Contribute a translation](locales/README.md) by adding a single JSON file.
+
+For the AN515-56 RGB build, see [keyboard commands and prerequisites](docs/development/cli.md#nitro-keyboard).

@@ -1,12 +1,30 @@
+mod commands;
+mod dev;
+use commands::{Action, Scope};
 use std::{
     env,
     io::{self, Write},
     process::ExitCode,
 };
 
-fn report() -> io::Result<()> {
+fn keyboard_status() -> io::Result<()> {
+    use tuxdeck_core::KeyboardEffect;
+    let Some(effect) = tuxdeck_core::rgb_controller().and_then(|v| KeyboardEffect::decode(&v).ok())
+    else {
+        return Err(io::Error::other(
+            "No verified Nitro RGB preset detected. Check the driver and refresh Keyboard Backlit.",
+        ));
+    };
+    let (_, speed, level, _, _) = effect.fields();
+    let name = effect.title();
+    writeln!(
+        io::stdout().lock(),
+        "Firmware setting: {name}, brightness {level}%, speed {speed}"
+    )
+}
+
+fn report(mut out: impl Write) -> io::Result<()> {
     let report = tuxdeck_core::discover();
-    let mut out = io::stdout().lock();
     let nitro = report.nitro_details().unwrap_or_default();
     for (key, value) in report.details.into_iter().chain(nitro) {
         writeln!(out, "{key}: {value}")?;
@@ -187,44 +205,212 @@ fn preview(spec: &str, temperatures: &str) -> io::Result<()> {
     }
     Ok(())
 }
-fn main() -> ExitCode {
-    const USAGE: &str = "Usage: tuxdeck-cli [--version|discover|monitor|session|fan-preview PLAN TEMPS|brightness [5..100]|test-panel|keyboard [level]|charge-limit [on|off]|profile [power-saver|balanced|performance]]";
-    let args: Vec<_> = env::args_os()
-        .skip(1)
-        .take(4)
+
+fn launch() -> io::Result<()> {
+    use std::process::{Command, Stdio};
+    if env::var("XDG_SESSION_TYPE").as_deref() != Ok("wayland")
+        || env::var_os("WAYLAND_DISPLAY").is_none_or(|s| s.is_empty())
+        || !std::fs::read_to_string("/proc/self/status")?
+            .lines()
+            .any(|line| {
+                line.strip_prefix("Uid:").is_some_and(|ids| {
+                    let mut it = ids.split_whitespace();
+                    (0..4).all(|_| {
+                        it.next()
+                            .is_some_and(|id| id.parse::<u32>().is_ok_and(|v| v > 0))
+                    }) && it.next().is_none()
+                })
+            })
+    {
+        return Err(io::Error::other(
+            "TuxDeck requires a non-root Wayland session.",
+        ));
+    }
+    let desktop = "/usr/libexec/tuxdeck-desktop";
+    if !std::path::Path::new(desktop).is_file() {
+        return Err(io::Error::other(
+            "Install the TuxDeck desktop package to open the app.",
+        ));
+    }
+    // New session and no terminal file descriptors. No shell or PATH lookup.
+    Command::new("/usr/bin/setsid")
+        .arg(desktop)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    Ok(())
+}
+
+fn version() -> io::Result<()> {
+    writeln!(io::stdout().lock(), "TuxDeck {}", env!("CARGO_PKG_VERSION"))
+}
+
+fn usage() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "Unknown command or invalid arguments. Run tux --help for developer tools or tuxdeck --help for system controls.",
+    )
+}
+
+fn run() -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut raw = env::args_os();
+    let name = raw.next().unwrap_or_default();
+    let scope = match std::path::Path::new(&name)
+        .file_name()
+        .and_then(|s| s.to_str())
+    {
+        Some("tuxdeck") => Scope::Desktop,
+        Some("tuxdeck-cli") => Scope::Legacy,
+        _ => Scope::Tools,
+    };
+    let raw: Vec<_> = raw.take(129).collect();
+    if raw.len() > 128 {
+        return Err(usage());
+    }
+    // Preserve arbitrary Linux filename bytes for a trailing path argument.
+    let args: Vec<_> = raw
+        .iter()
         .map(|v| v.to_string_lossy().into_owned())
         .collect();
-    let result = match args.as_slice() {
-        [] => report(),
-        [cmd, spec, temps] if cmd == "fan-preview" => preview(spec, temps),
-        [cmd] if cmd == "discover" => report(),
-        [cmd] if cmd == "monitor" => monitor(),
-        [cmd] if cmd == "--version" => {
-            println!("TuxDeck {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
+    let words = args.as_slice();
+    if let [flag] = words
+        && matches!(flag.as_str(), "version" | "-v" | "--version")
+    {
+        return version();
+    }
+    if scope == Scope::Desktop && words.is_empty() {
+        return launch();
+    }
+    if let [cmd, rest @ ..] = words
+        && cmd == "__complete"
+    {
+        return commands::complete(scope, rest);
+    }
+    let path = match words {
+        [] => return commands::help(scope, None),
+        [path @ .., flag] if matches!(flag.as_str(), "-h" | "--help") => Some(path),
+        [name, path @ ..] if name == "help" => Some(path),
+        _ => None,
+    };
+    if let Some(path) = path {
+        return if path.is_empty() {
+            commands::help(scope, None)
+        } else {
+            commands::help_path(scope, path)
+        };
+    }
+    let (cmd, operands) = commands::resolve(words).ok_or_else(usage)?;
+    scope.require(cmd)?;
+    match (cmd.action, operands) {
+        (Action::Developer, [])
+            if !matches!(
+                cmd.path,
+                "doctor" | "git" | "docker" | "random" | "ip" | "port" | "packages" | "update"
+            ) =>
+        {
+            commands::help(scope, Some(cmd))
         }
-        [cmd] if cmd == "--help" => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
+        (Action::Developer, _) => {
+            if raw.iter().any(|arg| arg.to_str().is_none()) {
+                return Err(usage());
+            }
+            dev::dispatch(cmd.path, operands)
         }
-        [cmd] | [cmd, _] if cmd == "keyboard" || cmd == "charge-limit" => peripheral(&args),
-        [cmd] | [cmd, _] if cmd == "profile" => profile(&args),
-        [cmd] if cmd == "test-panel" => tuxdeck_core::controls::test_panel()
+        (Action::Group, []) => commands::help(scope, Some(cmd)),
+        (Action::Save, [_]) => {
+            let path = raw.last().ok_or_else(usage)?;
+            let mut data = Vec::new();
+            report(&mut data)?;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(path)?;
+            file.write_all(&data)?;
+            file.sync_all()
+        }
+        (Action::Open, []) => launch(),
+        (Action::Discover, []) => report(io::stdout().lock()),
+        (Action::Monitor, []) => monitor(),
+        (Action::Preview, [spec, temps]) => preview(spec, temps),
+        (Action::Keyboard, []) if tuxdeck_core::rgb_controller().is_some() => keyboard_status(),
+        (Action::Keyboard, [verb]) if verb == "status" => keyboard_status(),
+        (Action::Keyboard, [effect, args @ ..])
+            if matches!(
+                effect.as_str(),
+                "breathing" | "wave" | "neon" | "shifting" | "zoom"
+            ) =>
+        {
+            let base = tuxdeck_core::KeyboardEffect::PRESETS
+                .into_iter()
+                .find(|e| e.command() == effect)
+                .ok_or_else(usage)?;
+            use tuxdeck_core::{KeyboardEffect, controls::Error};
+            let requested = match args {
+                [] => base,
+                [flag, speed] if flag == "--speed" && base == KeyboardEffect::PURPLE => {
+                    match speed.as_str() {
+                        "2" => KeyboardEffect::SLOW,
+                        "4" => base,
+                        "8" => KeyboardEffect::FAST,
+                        _ => return Err(io::Error::other("Breathing speed must be 2, 4 or 8.")),
+                    }
+                }
+                _ => {
+                    return Err(io::Error::other(
+                        "Only breathing supports --speed 2, 4 or 8.",
+                    ));
+                }
+            };
+            if tuxdeck_core::rgb_controller().is_none() {
+                return Err(io::Error::other(
+                    "No active Nitro RGB controller in a verified mode. The read-only sensor cannot change colors. Check the kernel-specific RGB module and current effect.",
+                ));
+            }
+            requested.apply().map_err(|e| io::Error::other(match e {
+                Error::Denied => "Keyboard authorization denied. Check your unlocked local session and Polkit.",
+                Error::Unavailable | Error::Unsupported => "The RGB service is unavailable. Install the matching tuxdeck-services RGB package and restart tuxdeck-daemon after loading the RGB driver.",
+                Error::Conflict | Error::Busy => "Keyboard busy or changed during authorization. Check for conflicting hardware tools and retry.",
+                _ => "Keyboard write or firmware readback failed. Check the controller state before retrying."
+            }))?;
+            writeln!(
+                io::stdout().lock(),
+                "Keyboard effect confirmed by firmware: {effect}, speed {}",
+                requested.fields().1
+            )
+        }
+        (Action::Keyboard | Action::ChargeLimit, [] | [_]) => peripheral(words),
+        (Action::Profile, [] | [_]) => profile(words),
+        (Action::TestPanel, []) => tuxdeck_core::controls::test_panel()
             .map_err(io::Error::other)
             .and_then(|p| writeln!(io::stdout().lock(), "Panel test complete. Restored {p}%.")),
-        [cmd] if cmd == "session" => control(&args),
-        [cmd] | [cmd, _] if cmd == "brightness" => control(&args),
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
+        (Action::Session, []) | (Action::Brightness, [] | [_]) => control(words),
+        (Action::Completions, [shell]) => {
+            let script = match shell.as_str() {
+                "bash" => include_str!("../../../packaging/completions/tux.bash"),
+                "zsh" => include_str!("../../../packaging/completions/_tux"),
+                "fish" => include_str!("../../../packaging/completions/tux.fish"),
+                _ => return Err(usage()),
+            };
+            io::stdout().lock().write_all(script.as_bytes())
         }
-    };
-    match result {
+        _ => Err(usage()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("TuxDeck: {e}");
-            ExitCode::FAILURE
+            if e.kind() == io::ErrorKind::InvalidInput {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }

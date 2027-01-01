@@ -33,11 +33,11 @@ fn choices<T: Copy + Eq + Default + Send + 'static>(
     let status = label("Loading…", "copy");
     text.append(&status);
     row.append(&text);
-    let options = gtk::DropDown::from_strings(&items.map(|(name, _)| name));
+    let options = language::dropdown(&items.map(|(name, _)| name));
     options.set_valign(gtk::Align::Center);
     options.set_sensitive(false);
     options.add_css_class("choice");
-    options.update_property(&[gtk::accessible::Property::Label(title)]);
+    options.update_property(&[gtk::accessible::Property::Label(tr(title))]);
     row.append(&options);
     gtk::glib::spawn_future_local(async move {
         let selected = match relm4::spawn_blocking(load).await {
@@ -46,7 +46,7 @@ fn choices<T: Copy + Eq + Default + Send + 'static>(
                 value
             }
             _ => {
-                status.set_label("Could not load your preference. Using System (Auto).");
+                status.set_label(tr("Could not load your preference. Using System (Auto)."));
                 T::default()
             }
         };
@@ -64,7 +64,9 @@ fn choices<T: Copy + Eq + Default + Send + 'static>(
             let status = status.clone();
             gtk::glib::spawn_future_local(async move {
                 let saved = matches!(relm4::spawn_blocking(move || save(value)).await, Ok(Ok(())));
-                status.set_label("Applied for this session only. Unable to save your preference.");
+                status.set_label(tr(
+                    "Applied for this session only. Unable to save your preference.",
+                ));
                 status.set_visible(!saved);
                 dropdown.set_sensitive(true);
             });
@@ -122,7 +124,9 @@ pub(super) fn render(parent: &gtk::Box) {
     body.append(&label("Privacy & background activity", "section"));
     if let Some(settings) = background::preferences(&body) {
         panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        let design = gtk::DropDown::from_strings(&["Colored", "Plain", "Filled"]);
+        rows.push(language::selector(&panel, &settings));
+        panel.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        let design = language::dropdown(&["Colored", "Plain", "Filled"]);
         design.add_css_class("choice");
         settings.bind("tray-design", &design, "selected").build();
         rows.push(background::setting(

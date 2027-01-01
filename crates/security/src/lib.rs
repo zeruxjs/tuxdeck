@@ -175,11 +175,11 @@ fn active(props: &Properties, uid: u32) -> bool {
         && props.get("Type").and_then(Variant::str) == Some("wayland")
 }
 
-fn subject(sender: &str) -> Variant {
+fn subject(sender: &str, action: &str) -> Variant {
     let attributes = Properties::from([("name".into(), sender.to_variant())]);
     (
         ("system-bus-name", attributes),
-        ACTION,
+        action,
         HashMap::<String, String>::new(),
         1u32,
         "",
@@ -195,6 +195,9 @@ pub struct Grant {
 }
 impl Grant {
     pub fn authorize(bus: &DBusConnection, sender: &str) -> Result<Self> {
+        Self::request(bus, sender, ACTION)
+    }
+    fn request(bus: &DBusConnection, sender: &str, action: &str) -> Result<Self> {
         let session = identity(bus, sender)?;
         let policy = "org.freedesktop.PolicyKit1";
         let decision = call(
@@ -203,7 +206,7 @@ impl Grant {
             "/org/freedesktop/PolicyKit1/Authority",
             "org.freedesktop.PolicyKit1.Authority",
             "CheckAuthorization",
-            subject(sender),
+            subject(sender, action),
         )?;
         if !matches!(
             decision.get::<((bool, bool, HashMap<String, String>),)>(),
@@ -217,14 +220,7 @@ impl Grant {
             session,
         })
     }
-    /// Consume the grant. Verify the caller is still connected after authentication.
-    pub fn apply(
-        self,
-        device: &str,
-        raw: u32,
-        baseline: u32,
-        validate: impl FnOnce() -> Result<()>,
-    ) -> Result<Restore> {
+    fn revalidate(&self) -> Result<()> {
         if identity(&self.bus, &self.sender)? != self.session {
             return Err(Error::Denied);
         }
@@ -239,6 +235,24 @@ impl Grant {
         if owner.get::<(String,)>().as_ref().map(|v| &v.0) != Some(&self.sender) {
             return Err(Error::Denied);
         }
+        Ok(())
+    }
+    /// This authorization never yields a reusable panel grant.
+    pub fn keyboard_effect(bus: &DBusConnection, sender: &str) -> Result<()> {
+        Self::request(bus, sender, "io.github.tuxdeck.set-keyboard-effect")?.revalidate()
+    }
+    pub fn keyboard_recovery(bus: &DBusConnection, sender: &str) -> Result<()> {
+        Self::request(bus, sender, "io.github.tuxdeck.restore-keyboard-red")?.revalidate()
+    }
+    /// Consume the grant. Verify the caller is still connected after authentication.
+    pub fn apply(
+        self,
+        device: &str,
+        raw: u32,
+        baseline: u32,
+        validate: impl FnOnce() -> Result<()>,
+    ) -> Result<Restore> {
+        self.revalidate()?;
         validate()?;
         let target = Restore {
             baseline,
@@ -280,7 +294,7 @@ mod tests {
     use super::*;
     #[test]
     fn subject_matches_polkit_abi() {
-        let value = subject(":1.25");
+        let value = subject(":1.25", ACTION);
         assert_eq!(value.type_().as_str(), "((sa{sv})sa{ss}us)");
         assert!(!gio::dbus_is_unique_name("org.fake.Client"));
     }

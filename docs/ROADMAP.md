@@ -1,5 +1,34 @@
 # Delivery plan
 
+0.1.36 replaces the RGB button grid with one effect selector and contextual controls. Timeout writes and alternate physical colors need verification.
+
+0.1.35 adds slow and fast purple breathing. Brightness 35% had no visible effect compared with 100% and remains a preview for this controller.
+
+0.1.34 adds individually confirmed Neon, blue Shifting and green Zoom. Static readback did not match visible behavior and remains preview-only.
+0.1.33 removes manual save and apply steps for fan and keyboard preferences. Verified keyboard effects apply on selection. Fan changes and custom RGB parameters remain local previews.
+
+0.1.32 separates local saves from hardware application and adds CLI status and window focus refresh. Five additional animation requests matched firmware but the owner saw no transition. They remain gated.
+
+0.1.31 provides a scoped RGB Polkit rule, driver diagnostics and an explicit one-boot module loader. No automatic module loading.
+
+0.1.30 adds two physically observed AN515-56 RGB effects. Remaining work includes installed service verification, power transitions, independent static zones and additional effects. See [device evidence](hardware/nitro-phase4.md).
+
+0.1.23 implements offline Acer WMI fan request encoding and reply verification. Live control is blocked on a verified transition sequence, safe duty limits, independent failover and physical verification. No write transport is enabled.
+
+0.1.22 audits NBFC-Linux 0.4.0 against Scala_TLM V1.10 and separates manual targets from RPM and firmware auto. The AN515-57 word-write profile fails the width check. Physical writes remain blocked.
+
+0.1.21 restores Fan Control settings, local save and discard, and two-channel mode readback. SSDT14 inspection found no verified actuator mapping. Hardware writes remain blocked pending verified mode transitions, independent failover and physical recovery checks.
+
+0.1.20 separates GPU identity from fan telemetry, replaces ineffective draft controls with live monitoring and peak tracking. Bounded GPU exercise and read-only controller comparison both returned zero on the second channel. Manual operation and recovery remain unverified.
+
+0.1.19 adds profile-gated Fan Monitor, two independent RPM displays and local speed drafts. Observed 1764 and 1935 CPU RPM, GPU 0 RPM, both modes automatic. Pending live UI review, nonzero GPU evidence, validated writes, an independent watchdog and recovery verification. Phase 4 remains open.
+
+0.1.18 introduces symbolic clipboard row actions in GNOME integration version 2. Live panel review pending.
+
+0.1.17 adds live GTK language bindings and defers GNOME discovery to normal login. Verify on a live session with all three languages and a fresh package install.
+
+0.1.16 adds sparse desktop and GNOME menu translations, English fallback and an opt-in language selector. Hindi and Spanish are partial. Plural forms and full RTL layout review remain pending.
+
 0.1.15 distinguishes missing package files, pending GNOME discovery, global extension disablement and activation failures. Activation waits for discovery and respects per-user opt-out. Live verification pending.
 
 0.1.14 bundles GNOME Shell 50 panel menus and opt-in cross-app history.
@@ -202,3 +231,37 @@ supersede the earlier locked-session record. The later approved upgrade enabled 
 test now starts and stops the local agent before closing its private bus.
 This resolved a teardown signal error. Weston still logs a layer warning
 after the tests pass when the disposable compositor shuts down.
+
+### 0.1.24 — Phase 4 cooling recovery
+- [x] Offline two-channel transitions, readback and recovery tests.
+- [x] Compile isolated guard object and exercise expiry with a fake clock.
+- [ ] Verify the AN515-56 firmware command sequence, safe ranges and automatic reset.
+- [ ] Integrate the guard with a verified driver, lifecycle hooks and authorized service. Require approved physical recovery tests before enabling manual controls.
+
+### 0.1.25 — Native Acer fan transport
+- [x] Inspect Acer's AN515-56 channel metadata and compile isolated Linux WMI operations for automatic, maximum and manual targets.
+- [ ] Establish firmware recovery guarantees and verify Max to Auto separately from manual duty. No live approval or actuator enrollment yet.
+
+### 0.1.26 — Terminal entry points
+
+- [x] Package detached desktop launch, command registry, nested help, version aliases and shell completions. Include private report export.
+- [ ] Verify installed launcher lifetime and interactive Bash, Zsh and Fish completion on desktop sessions.
+- [ ] Future work includes developer helpers, plugin permissions, package preferences and consent-based backup, import and device sync. See [CLI guide](development/cli.md).
+
+### 0.1.27 — Developer CLI
+
+- [x] Add developer tool discovery, local SSH inventory, randomness, TLS, foreground proxy, Docker, Git, IP and port commands.
+- [x] Add explicit Docker repository installer, per-user package manifest, APT constraints, tracked updates, help, completion and [operator guide](development/cli.md).
+- [ ] Validate workflows in disposable sessions, including interrupted installs, certificate renewal, network recovery and port ownership.
+- [ ] Evaluate provider-specific release selection beyond APT. Desktop panels, plugins, backup and sync remain separate work.
+
+### 0.1.28 — Separate developer and desktop commands
+
+- [x] Scope execution, help and shell completion to tux for developer tools and tuxdeck for system controls. Preserve the combined tuxdeck-cli entry point for scripts.
+
+### 0.1.29 — Keyboard Backlit
+
+- [x] Read actual keyboard fields and verify the distinction between reported state and visible lighting. See [physical record](hardware/nitro-phase4.md#keyboard-lighting-on-the-reference-unit--0129).
+- [x] Add a UPower brightness client to the page, layout-dependent presets, four zone switches and colors, and five animated previews.
+- [x] Build an isolated, authorized red recovery path for the exact dark state.
+- [ ] Owner deferred recovery. Verify visible red and brightness before any further color testing. Determine whether all four zones can light independently. Keep hardware animation writes disabled pending physical verification.

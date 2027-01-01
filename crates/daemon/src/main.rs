@@ -1,4 +1,5 @@
-//! Minimal system-bus service. No shell, network or direct device writes.
+//! Minimal system-bus service. Fixed operations only.
+mod lighting;
 mod panel;
 use gio::{glib, prelude::*};
 use panel::{Backend, Linux, State};
@@ -11,12 +12,20 @@ use std::{
 };
 use tuxdeck_ipc::{self as ipc, Error, Percent};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lighting {
+    Disabled,
+    Recovery,
+    Rgb,
+}
+
 type Failure = Box<dyn std::error::Error>;
 
 fn register<B: Backend + Send + 'static>(
     bus: &gio::DBusConnection,
     state: State<B>,
     sleep: Arc<AtomicU64>,
+    keyboard: Lighting,
 ) -> Result<gio::RegistrationId, Failure> {
     let info = gio::DBusNodeInfo::for_xml(ipc::HARDWARE_XML)?
         .lookup_interface(ipc::HARDWARE)
@@ -25,12 +34,31 @@ fn register<B: Backend + Send + 'static>(
     let busy = std::rc::Rc::new(std::cell::Cell::new(false));
     Ok(bus
         .register_object(ipc::PANEL_PATH, &info)
-        .method_call(move |_, sender, _, _, method, params, reply| {
+        .method_call(move |bus, sender, _, _, method, params, reply| {
             let Some(sender) = sender.filter(|s| gio::dbus_is_unique_name(s)) else {
                 return reply.return_dbus_error(&Error::Denied.name(), "Missing bus identity");
             };
+            let recovery = method == "RestoreKeyboardRed";
+            let effect = if method == "SetKeyboardEffect" {
+                let Some(effect) = params
+                    .get::<ipc::lighting::Fields>()
+                    .and_then(|fields| ipc::lighting::Effect::new(fields).ok())
+                else {
+                    return reply
+                        .return_dbus_error(&Error::Invalid.name(), "Invalid keyboard effect");
+                };
+                Some(effect)
+            } else {
+                None
+            };
+            if (recovery && keyboard != Lighting::Recovery)
+                || (effect.is_some() && keyboard != Lighting::Rgb)
+            {
+                return reply
+                    .return_dbus_error(&Error::Unsupported.name(), "Keyboard control is disabled");
+            }
             let command = match method {
-                "GetPanel" => None,
+                "GetPanel" | "RestoreKeyboardRed" | "SetKeyboardEffect" => None,
                 "TestPanel" => match params.get::<(u64,)>() {
                     Some((g,)) => Some((None, g)),
                     None => {
@@ -62,6 +90,10 @@ fn register<B: Backend + Send + 'static>(
             let sleep = sleep.clone();
             glib::spawn_future_local(async move {
                 let result = gio::spawn_blocking(move || {
+                    if recovery || effect.is_some() {
+                        lighting::change(&bus, &sender, &sleep, effect)?;
+                        return Ok(().to_variant());
+                    }
                     let mut state = state.lock().map_err(|_| Error::Failed)?;
                     match command {
                         None => state.status(&sleep).map(|v| v.to_variant()),
@@ -111,7 +143,15 @@ fn watch_sleep(bus: &gio::DBusConnection, epoch: Arc<AtomicU64>) -> [gio::Signal
 }
 
 fn main() -> Result<(), Failure> {
-    let args: Vec<_> = std::env::args().skip(1).take(4).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).take(5).collect();
+    let keyboard = match args.last().map(String::as_str) {
+        Some("--keyboard-recovery") => Lighting::Recovery,
+        Some("--keyboard-rgb") => Lighting::Rgb,
+        _ => Lighting::Disabled,
+    };
+    if keyboard != Lighting::Disabled {
+        args.pop();
+    }
     let (enrolled, probe, kernel) = match args.as_slice() {
         [] => (None, None, None),
         [flag, name, release]
@@ -125,7 +165,7 @@ fn main() -> Result<(), Failure> {
         }
         _ => {
             return Err(
-                "usage: tuxdeck-daemon [--verified-panel|--test-panel intel_backlight KERNEL]"
+                "usage: tuxdeck-daemon [--verified-panel|--test-panel intel_backlight KERNEL] [--keyboard-recovery|--keyboard-rgb]"
                     .into(),
             );
         }
@@ -139,6 +179,7 @@ fn main() -> Result<(), Failure> {
         &bus,
         State::new(Linux(bus.clone(), kernel), enrolled, seed).with_probe(probe),
         sleep,
+        keyboard,
     )?;
     ipc::claim(&bus, ipc::HARDWARE)?;
     glib::MainLoop::new(None, false).run();

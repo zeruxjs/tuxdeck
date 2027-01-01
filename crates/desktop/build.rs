@@ -3,6 +3,17 @@ use std::{env, error::Error, fs, path::PathBuf, process::Command};
 fn main() -> Result<(), Box<dyn Error>> {
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("missing build directory")?);
     println!("cargo:rerun-if-changed=../../Cargo.lock");
+    println!("cargo:rerun-if-changed=../../locales");
+    println!("cargo:rerun-if-changed=../../scripts/locales.py");
+    let languages = Command::new("python3")
+        .args(["-I", "../../scripts/locales.py", "gtk"])
+        .output()?;
+    if !languages.status.success() {
+        return Err(String::from_utf8_lossy(&languages.stderr)
+            .into_owned()
+            .into());
+    }
+    fs::write(out.join("languages.rs"), languages.stdout)?;
     let lock = fs::read_to_string("../../Cargo.lock")?;
     let mut versions = Vec::new();
     for name in ["relm4", "gtk4", "libadwaita", "glib", "gio"] {

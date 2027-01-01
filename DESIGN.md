@@ -98,3 +98,29 @@ Use one panel owner at a time. Keep app and clipboard icon visibility
 independent. Show connection status separately from the saved preference.
 List affected features in a dismissible notice. Dismissal never enables
 access. Only the open local history menu may show native text previews.
+
+GNOME clipboard rows use symbolic buttons with accessible action names.
+A tilted pin becomes upright when pinned. Keep clear-history confirmation
+and cancellation explicit, with text labels.
+
+## Cooling
+
+Show Fan Control only for a matching telemetry profile. Display the current
+firmware mode independently of the saved preset. Pair CPU and GPU cards horizontally and
+stack them in narrow windows. Use independent readings, with stationary
+rotors on missing data, reported zero or reduced motion. Show the RPM even
+when motion is off. Show zero as an explicit sensor report, separate from missing data. Keep preset editing available and disable hardware actions until a verified write path exists.
+
+## Keyboard Backlit
+
+Use one animation selector with five names, independent of color and speed.
+Keep speed under Breathing. Show color only for Breathing, Shifting and
+Zoom. Mark preview-only colors explicitly. Never substitute a default for
+unknown timeout state. Hide RGB controls on single-red hardware. Limit motion to
+visible previews that respect the animation preference. Do not infer
+physical illumination from a stored color or brightness percentage.
+
+Persist fan and lighting preferences on change. Clearly label previews.
+Send verified effects only on deliberate selections. Coalesce brightness
+slider movement and verify readback. Opening, refreshing or restoring a
+page must never send a hardware request. Keep recovery actions explicit.

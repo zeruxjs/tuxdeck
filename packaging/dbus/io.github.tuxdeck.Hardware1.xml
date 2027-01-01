@@ -1,5 +1,13 @@
 <node>
   <interface name="io.github.tuxdeck.Hardware1">
+    <method name="RestoreKeyboardRed"/>
+    <method name="SetKeyboardEffect">
+      <arg name="mode" direction="in" type="y"/>
+      <arg name="speed" direction="in" type="y"/>
+      <arg name="level" direction="in" type="y"/>
+      <arg name="direction" direction="in" type="y"/>
+      <arg name="rgb" direction="in" type="u"/>
+    </method>
     <method name="TestPanel">
       <arg name="generation" type="t" direction="in"/>
       <arg name="restored" type="u" direction="out"/>

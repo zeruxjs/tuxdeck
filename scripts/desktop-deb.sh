@@ -23,8 +23,9 @@ trap 'find "$stage" -depth -delete' EXIT
 root="$stage/package"
 id=io.github.tuxdeck.TuxDeck
 install -d -m755 "$root/DEBIAN" "$stage/debian" "$root/etc/xdg/autostart"
-install -Dm755 target/release/tuxdeck-desktop "$root/usr/bin/tuxdeck"
+install -Dm755 target/release/tuxdeck-desktop "$root/usr/libexec/tuxdeck-desktop"
 install -Dm755 target/release/tuxdeck-background "$root/usr/libexec/tuxdeck-background"
+install -Dm755 packaging/desktop/tuxdeck-install-docker "$root/usr/libexec/tuxdeck-install-docker"
 background=io.github.tuxdeck.Background1
 install -Dm644 "packaging/desktop/$background.desktop" "$root/usr/share/tuxdeck/$background.desktop"
 ln -s "/usr/share/tuxdeck/$background.desktop" "$root/etc/xdg/autostart/$background.desktop"
@@ -32,8 +33,21 @@ install -Dm644 "packaging/dbus/$background.service" "$root/usr/share/dbus-1/serv
 install -Dm644 "packaging/desktop/$background.gschema.xml" "$root/usr/share/glib-2.0/schemas/$background.gschema.xml"
 integration="$root/usr/share/gnome-shell/extensions/integration@tuxdeck.local"
 install -d "$integration"
-install -m644 packaging/gnome/{metadata.json,extension.js} "$integration/"
-install -Dm755 target/release/tuxdeck-cli "$root/usr/bin/tuxdeck-cli"
+install -m644 packaging/gnome/metadata.json "$integration/"
+python3 -I scripts/locales.py shell > "$integration/extension.js"
+cat packaging/gnome/extension.js >> "$integration/extension.js"
+install -Dm755 target/release/tuxdeck-cli "$root/usr/bin/tux"
+ln -s tux "$root/usr/bin/tuxdeck"
+ln -s tux "$root/usr/bin/tuxdeck-cli"
+bash_dir="$root/usr/share/bash-completion/completions"
+fish_dir="$root/usr/share/fish/vendor_completions.d"
+install -Dm644 packaging/completions/tux.bash "$bash_dir/tux"
+install -Dm644 packaging/completions/_tux "$root/usr/share/zsh/vendor-completions/_tux"
+install -Dm644 packaging/completions/tux.fish "$fish_dir/tux.fish"
+for alias in tuxdeck tuxdeck-cli; do
+    ln -s tux "$bash_dir/$alias"
+    ln -s tux.fish "$fish_dir/$alias.fish"
+done
 install -Dm644 "packaging/desktop/$id.desktop" "$root/usr/share/applications/$id.desktop"
 ln -s "/usr/share/applications/$id.desktop" "$root/etc/xdg/autostart/$id.desktop"
 for icon in {tuxdeck,tuxdeck-clipboard}{"",-plain-symbolic,-filled-symbolic}; do
@@ -44,7 +58,7 @@ install -Dm644 packaging/polkit/40-tuxdeck-brightness.rules "$root/usr/share/pol
 docs="$root/usr/share/doc/tuxdeck"
 install -d "$root/usr/share/metainfo" "$docs"
 install -m644 LICENSE "$docs/copyright"
-install -m644 README.md CONTRIBUTING.md docs/legal/{terms,privacy}.md "$docs/"
+install -m644 README.md CONTRIBUTING.md docs/development/cli.md docs/legal/{terms,privacy}.md "$docs/"
 build_date=$(date -u -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}" +%F)
 sed -e "s/@VERSION@/$version/g" -e "s/@DATE@/$build_date/g" \
     "packaging/desktop/$id.metainfo.xml.in" > "$root/usr/share/metainfo/$id.metainfo.xml"
@@ -59,7 +73,7 @@ Package: tuxdeck
 Architecture: any
 Description: Native Linux desktop control center
 CONTROL
-deps=$(cd "$stage" && dpkg-shlibdeps -O package/usr/bin/tuxdeck package/usr/bin/tuxdeck-cli package/usr/libexec/tuxdeck-background)
+deps=$(cd "$stage" && dpkg-shlibdeps -O package/usr/libexec/tuxdeck-desktop package/usr/bin/tux package/usr/libexec/tuxdeck-background)
 [[ $deps == shlibs:Depends=?* ]]
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: tuxdeck
@@ -68,14 +82,15 @@ Architecture: $arch
 Section: utils
 Priority: optional
 Maintainer: TuxDeck developers <tuxdeck@localhost>
-Depends: ${deps#shlibs:Depends=}, polkitd, pkexec, dbus, librsvg2-common, hicolor-icon-theme
-Suggests: tuxdeck-services
+Depends: ${deps#shlibs:Depends=}, openssh-client, openssl (>= 3.0), python3 (>= 3.9), iproute2, util-linux, polkitd, pkexec, dbus, librsvg2-common, hicolor-icon-theme
+Recommends: nginx, certbot
+Suggests: tuxdeck-services, git, curl, gpg, network-manager, flatpak, snapd, sudo
 Installed-Size: $size
 Homepage: https://github.com/zeruxjs/tuxdeck
 Bugs: https://github.com/zeruxjs/tuxdeck/issues
 Description: TuxDeck - native Linux control center for Wayland
  Customize appearance and motion, search settings and inspect hardware
- with tuxdeck-cli discover. MIT-licensed desktop built with Rust, GTK 4 and Libadwaita.
+ with tuxdeck discover. MIT-licensed desktop built with Rust, GTK 4 and Libadwaita.
  Includes GNOME Shell 50 integration. Optional clipboard history and background CPU and memory
  sampling are off by default. Customize tray and background behavior in Settings.
  No account is required. Hardware panels and device groups are in development.

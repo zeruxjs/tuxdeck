@@ -111,25 +111,6 @@ fn save_private(dir: &Path, name: &str, value: &[u8]) -> io::Result<()> {
     result
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn round_trip_and_reject_invalid_files() -> io::Result<()> {
-        let dir = env::temp_dir().join(format!("tuxdeck-test-{}", std::process::id()));
-        DirBuilder::new().mode(0o700).create(&dir)?;
-        Theme::Dark.write(&dir)?;
-        assert_eq!(Theme::read(&dir)?, Theme::Dark);
-        let path = dir.join("theme");
-        fs::write(&path, "darkness")?;
-        assert!(matches!(Theme::read(&dir),Err(e) if e.kind()==ErrorKind::InvalidData));
-        fs::remove_file(&path)?;
-        std::os::unix::fs::symlink("/dev/null", &path)?;
-        assert!(Theme::read(&dir).is_err());
-        fs::remove_dir_all(dir)
-    }
-}
-
 /// Local UI motion override, independent of the system power policy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Motion {
@@ -169,5 +150,24 @@ impl Motion {
                 Self::Off => b"off",
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn round_trip_and_reject_invalid_files() -> io::Result<()> {
+        let dir = env::temp_dir().join(format!("tuxdeck-test-{}", std::process::id()));
+        DirBuilder::new().mode(0o700).create(&dir)?;
+        Theme::Dark.write(&dir)?;
+        assert_eq!(Theme::read(&dir)?, Theme::Dark);
+        let path = dir.join("theme");
+        fs::write(&path, "darkness")?;
+        assert!(matches!(Theme::read(&dir),Err(e) if e.kind()==ErrorKind::InvalidData));
+        fs::remove_file(&path)?;
+        std::os::unix::fs::symlink("/dev/null", &path)?;
+        assert!(Theme::read(&dir).is_err());
+        fs::remove_dir_all(dir)
     }
 }

@@ -1,7 +1,11 @@
+mod language;
+use language::tr;
 mod background;
+mod fans;
 mod history;
 mod icons;
 mod integration;
+mod lighting;
 mod tray;
 use icons::Icon;
 mod about;
@@ -38,8 +42,15 @@ const SETTINGS: &[(&str, Icon, &str)] = &[
 fn directory(parent: &gtk::Box, stack: &gtk::Stack) {
     let body = column(12, "sheet");
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search settings")
+        .placeholder_text(tr("Search settings"))
         .build();
+    language::bind(&search, "placeholder-text", "Search settings");
+    let weak = search.downgrade();
+    language::on_change(&search, move || {
+        if let Some(field) = weak.upgrade() {
+            field.emit_by_name::<()>("search-changed", &[]);
+        }
+    });
     body.append(&search);
     let mut entries = Vec::new();
     for &(name, icon, description) in SETTINGS {
@@ -62,7 +73,7 @@ fn directory(parent: &gtk::Box, stack: &gtk::Stack) {
             }
         });
         body.append(&button);
-        entries.push((format!("{name} {description}").to_lowercase(), button));
+        entries.push((name, description, button));
     }
     let empty = label("No matching settings. Try another search.", "copy");
     empty.set_visible(false);
@@ -70,7 +81,9 @@ fn directory(parent: &gtk::Box, stack: &gtk::Stack) {
     search.connect_search_changed(move |field| {
         let query = field.text().trim().to_lowercase();
         let mut found = false;
-        for (terms, button) in &entries {
+        for (name, description, button) in &entries {
+            let terms =
+                format!("{name} {description} {} {}", tr(name), tr(description)).to_lowercase();
             let show = query.split_whitespace().all(|part| terms.contains(part));
             found |= show;
             button.set_visible(show);
@@ -89,7 +102,7 @@ impl SimpleComponent for App {
     type Widgets = ();
     fn init_root() -> Self::Root {
         adw::ApplicationWindow::builder()
-            .title("TuxDeck")
+            .title(tr("TuxDeck"))
             .icon_name(APP_ICON)
             .default_width(1030)
             .default_height(740)
@@ -112,6 +125,11 @@ fn column(gap: i32, class: &str) -> gtk::Box {
     widget
 }
 fn label(text: &str, class: &str) -> gtk::Label {
+    let result = plain_label(tr(text), class);
+    language::bind(&result, "label", text);
+    result
+}
+fn plain_label(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(text)
         .xalign(0.)
@@ -162,12 +180,18 @@ fn nav_button(title: &str, icon: Icon, compact: &gtk::ToggleButton) -> gtk::Butt
         .sync_create()
         .build();
     let button = gtk::Button::builder()
-        .tooltip_text(title)
+        .tooltip_text(tr(title))
         .child(&row)
         .hexpand(true)
         .css_classes(["route"])
         .build();
-    button.update_property(&[gtk::accessible::Property::Label(title)]);
+    language::bind(&button, "tooltip-text", title);
+    button.update_property(&[gtk::accessible::Property::Label(tr(title))]);
+    button.connect_tooltip_text_notify(|b| {
+        if let Some(name) = b.tooltip_text() {
+            b.update_property(&[gtk::accessible::Property::Label(&name)]);
+        }
+    });
     button
 }
 struct Navigation<'a> {
@@ -181,7 +205,11 @@ impl Navigation<'_> {
         let button = nav_button(title, icon, self.compact);
         parent.append(&button);
         let content = column(0, "canvas");
-        if title == "Clipboard" {
+        if title == fans::TITLE {
+            fans::install(&button, &content);
+        } else if title == "Keyboard Backlit" {
+            lighting::install(&content);
+        } else if title == "Clipboard" {
             self.history.replace(background::clipboard(&content));
         } else if title == "Dashboard" {
             background::dashboard(&content);
@@ -256,7 +284,7 @@ impl Navigation<'_> {
         });
         let toggle = gtk::ToggleButton::builder()
             .icon_name("pan-up-symbolic")
-            .tooltip_text(format!("Show or hide {title} pages"))
+            .tooltip_text(tr("Show or hide settings pages"))
             .css_classes(["route"])
             .build();
         let main = if has_page {
@@ -282,17 +310,17 @@ impl Navigation<'_> {
         let weak_main = main.downgrade();
         let weak_toggle = toggle.downgrade();
         self.compact.connect_active_notify(move |button| {
-            if let (Some(main), Some(toggle)) = (weak_main.upgrade(), weak_toggle.upgrade()) {
-                if let Some(row) = main.parent().and_downcast::<gtk::Box>() {
-                    row.reorder_child_after(
-                        &toggle,
-                        if button.is_active() {
-                            None
-                        } else {
-                            Some(&main)
-                        },
-                    );
-                }
+            if let (Some(main), Some(toggle)) = (weak_main.upgrade(), weak_toggle.upgrade())
+                && let Some(row) = main.parent().and_downcast::<gtk::Box>()
+            {
+                row.reorder_child_after(
+                    &toggle,
+                    if button.is_active() {
+                        None
+                    } else {
+                        Some(&main)
+                    },
+                );
             }
         });
         row.reorder_child_after(&toggle, Some(&main));
@@ -301,6 +329,9 @@ impl Navigation<'_> {
 }
 // Respond to the space left after navigation, including a manually hidden sidebar.
 fn sheet(parent: &gtk::Box, body: &gtk::Box, rows: &[&gtk::Box]) {
+    responsive_sheet(parent, body, rows);
+}
+fn responsive_sheet(parent: &gtk::Box, body: &gtk::Box, rows: &[&gtk::Box]) -> adw::Breakpoint {
     let bin = adw::BreakpointBin::builder()
         .child(&scroll(body))
         .vexpand(true)
@@ -317,8 +348,9 @@ fn sheet(parent: &gtk::Box, body: &gtk::Box, rows: &[&gtk::Box]) {
             Some(&gtk::Orientation::Vertical.to_value()),
         );
     }
-    bin.add_breakpoint(compact);
+    bin.add_breakpoint(compact.clone());
     parent.append(&bin);
+    compact
 }
 fn card(parent: &gtk::Box, heading: &str) -> gtk::Box {
     let block = column(12, "panel");
@@ -359,15 +391,25 @@ fn app_menu(
         app.set_accels_for_action("deck.quit", &["<Control>q"]);
     }
     let model = gtk::gio::Menu::new();
-    model.append(Some(ABOUT), Some("deck.about"));
-    model.append(Some("Quit TuxDeck"), Some("deck.quit"));
+    let populate = |model: &gtk::gio::Menu| {
+        model.remove_all();
+        model.append(Some(tr(ABOUT)), Some("deck.about"));
+        model.append(Some(tr("Quit TuxDeck")), Some("deck.quit"));
+    };
+    populate(&model);
+    let menu = model.downgrade();
+    language::on_change(root, move || {
+        if let Some(m) = menu.upgrade() {
+            populate(&m)
+        }
+    });
     let child = gtk::Box::new(gtk::Orientation::Horizontal, 3);
     child.append(&logo(25));
     child.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
     gtk::MenuButton::builder()
         .child(&child)
         .menu_model(&model)
-        .tooltip_text("TuxDeck menu · About and Quit")
+        .tooltip_text(tr("TuxDeck menu · About and Quit"))
         .css_classes(["app-menu"])
         .build()
 }
@@ -394,7 +436,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     let stack = gtk::Stack::builder().vexpand(true).build();
     let compact = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
-        .tooltip_text("Collapse sidebar")
+        .tooltip_text(tr("Collapse sidebar"))
         .css_classes(["route"])
         .build();
     let sidebar = column(0, "rail");
@@ -427,12 +469,12 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
             sidebar.add_css_class("mini");
             split.set_min_sidebar_width(68.);
             split.set_max_sidebar_width(68.);
-            button.set_tooltip_text(Some("Expand sidebar"));
+            button.set_tooltip_text(Some(tr("Expand sidebar")));
         } else {
             sidebar.remove_css_class("mini");
             split.set_max_sidebar_width(265.);
             split.set_min_sidebar_width(208.);
-            button.set_tooltip_text(Some("Collapse sidebar"));
+            button.set_tooltip_text(Some(tr("Collapse sidebar")));
         }
     });
     let nav = Navigation {
@@ -446,7 +488,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
         (
             "HARDWARE",
             &[
-                ("Fan Control", Icon::Fan),
+                (fans::TITLE, Icon::Fan),
                 ("Keyboard Backlit", Icon::Keyboard),
                 ("Brightness", Icon::Sun),
             ][..],
@@ -471,7 +513,7 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     bar.append(&gtk::WindowControls::new(gtk::PackType::Start));
     let toggle = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
-        .tooltip_text("Show navigation")
+        .tooltip_text(tr("Show navigation"))
         .css_classes(["route"])
         .build();
     split
@@ -483,14 +525,18 @@ fn shell(root: &adw::ApplicationWindow) -> gtk::Stack {
     bar.append(&toggle);
     bar.append(&compact);
     bar.append(&app_menu(root, &stack, &split));
-    let title = label("Dashboard", "bar-title");
+    let title = plain_label(tr("Dashboard"), "bar-title");
     title.set_hexpand(true);
     title.set_lines(1);
     title.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    stack
-        .bind_property("visible-child-name", &title, "label")
-        .sync_create()
-        .build();
+    let caption = title.clone();
+    stack.connect_visible_child_name_notify(move |stack| {
+        if let Some(page) = stack.visible_child_name() {
+            gtk::gio::Settings::unbind(&caption, "label");
+            caption.set_label(tr(&page));
+            language::bind(&caption, "label", &page);
+        }
+    });
     bar.append(&title);
     bar.append(&gtk::WindowControls::new(gtk::PackType::End));
     let handle = gtk::WindowHandle::new();

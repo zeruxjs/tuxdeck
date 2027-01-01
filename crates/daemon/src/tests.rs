@@ -254,6 +254,7 @@ fn private_bus_controls() -> Result<(), Failure> {
         &service,
         State::new(backend, Some("test-panel".into()), 100).with_probe(Some("test-panel".into())),
         sleep.clone(),
+        Lighting::Disabled,
     )?;
     ipc::claim(&service, ipc::HARDWARE)?;
     let context = glib::MainContext::default();

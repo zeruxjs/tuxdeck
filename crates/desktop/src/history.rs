@@ -40,7 +40,7 @@ struct Picker {
 impl Picker {
     fn new(settings: &gio::Settings) -> Self {
         let window = gtk::Window::builder()
-            .title("Clipboard")
+            .title(tr("Clipboard"))
             .icon_name(CLIPBOARD_ICON)
             .default_width(410)
             .default_height(450)
@@ -52,11 +52,11 @@ impl Picker {
         let private = label("Private mode", "bar-title");
         let pause = gtk::Switch::builder()
             .valign(gtk::Align::Center)
-            .tooltip_text("Pause and hide history")
+            .tooltip_text(tr("Pause and hide history"))
             .build();
         settings.bind("private-mode", &pause, "active").build();
         let clear = gtk::Button::builder()
-            .label("Clear")
+            .label(tr("Clear"))
             .css_classes(["remove-deck"])
             .halign(gtk::Align::End)
             .hexpand(true)
@@ -66,8 +66,9 @@ impl Picker {
         bar.append(&clear);
         body.append(&bar);
         let search = gtk::SearchEntry::builder()
-            .placeholder_text("Search clipboard…")
+            .placeholder_text(tr("Search clipboard…"))
             .build();
+        language::bind(&search, "placeholder-text", "Search clipboard…");
         body.append(&search);
         let list = column(5, "clip-list");
         body.append(&scroll(&list));
@@ -140,13 +141,13 @@ impl Panel {
         }
         let dialog = adw::MessageDialog::new(
             None::<&gtk::Window>,
-            Some("Show text in the tray?"),
-            Some(
+            Some(tr("Show text in the tray?")),
+            Some(tr(
                 "Share the first 38 characters of recent entries with your desktop shell. Short passwords and codes could be fully visible.",
-            ),
+            )),
         );
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("show", "Show previews");
+        dialog.add_response("cancel", tr("Cancel"));
+        dialog.add_response("show", tr("Show previews"));
         dialog.set_close_response("cancel");
         dialog.set_default_response(Some("cancel"));
         let weak = Rc::downgrade(self);
@@ -162,13 +163,13 @@ impl Panel {
     pub(super) fn confirm_clear(self: &Rc<Self>) {
         let dialog = adw::MessageDialog::new(
             None::<&gtk::Window>,
-            Some("Clear clipboard history?"),
-            Some(
+            Some(tr("Clear clipboard history?")),
+            Some(tr(
                 "All saved entries and pins will be removed. The current system clipboard stays unchanged.",
-            ),
+            )),
         );
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("clear", "Clear history");
+        dialog.add_response("cancel", tr("Cancel"));
+        dialog.add_response("clear", tr("Clear history"));
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
@@ -190,7 +191,7 @@ impl Panel {
         self.search.set_text("");
         self.picker.search.set_text("");
         self.draw();
-        self.status.set_label("History cleared.");
+        self.status.set_label(tr("History cleared."));
     }
     pub(super) fn menu_entries(&self) -> Vec<(u64, String)> {
         if !self.recording() {
@@ -278,13 +279,13 @@ impl Panel {
             self.picker.search.set_text("");
             self.search.set_text("");
         }
-        self.status.set_label(if !enabled {
+        self.status.set_label(tr(if !enabled {
             "History is off."
         } else if !self.recording() {
             "Private mode · capture paused and history hidden."
         } else {
             "Ready for text and supported clipboard offers."
-        });
+        }));
         self.draw();
     }
     fn capture(self: &Rc<Self>) {
@@ -323,7 +324,7 @@ impl Panel {
             }
             Err(reason) => reason,
         };
-        self.status.set_label(message);
+        self.status.set_label(tr(message));
     }
     fn expire(self: &Rc<Self>) {
         if self.timer.replace(true) {
@@ -363,13 +364,13 @@ impl Panel {
                     &glib::Bytes::from(bytes.as_slice()),
                 );
                 if self.clipboard.set_content(Some(&provider)).is_err() {
-                    self.status.set_label("Could not copy this image.");
+                    self.status.set_label(tr("Could not copy this image."));
                     return false;
                 }
             }
         }
         self.status
-            .set_label("Copied. Paste in the destination app.");
+            .set_label(tr("Copied. Paste in the destination app."));
         true
     }
     fn draw(self: &Rc<Self>) {
@@ -417,13 +418,13 @@ impl Panel {
             if item.pinned {
                 row.add_css_class("pinned");
             }
-            let preview = label(&text, "copy");
+            let preview = plain_label(&text, "copy");
             preview.set_lines(2);
             preview.set_ellipsize(gtk::pango::EllipsizeMode::End);
             let copy = gtk::Button::builder()
                 .child(&preview)
                 .hexpand(true)
-                .tooltip_text("Copy to clipboard")
+                .tooltip_text(tr("Copy to clipboard"))
                 .css_classes(["route"])
                 .build();
             let pin = gtk::Button::builder()
@@ -432,21 +433,22 @@ impl Panel {
                 } else {
                     "non-starred-symbolic"
                 })
-                .tooltip_text(if item.pinned { "Unpin" } else { "Pin to top" })
+                .tooltip_text(tr(if item.pinned { "Unpin" } else { "Pin to top" }))
                 .css_classes(["route"])
                 .build();
             let delete = gtk::Button::builder()
                 .icon_name("user-trash-symbolic")
-                .tooltip_text("Delete entry")
+                .tooltip_text(tr("Delete entry"))
                 .css_classes(["route"])
                 .build();
             let id = item.id;
             let weak = Rc::downgrade(self);
             copy.connect_clicked(move |_| {
-                if let Some(panel) = weak.upgrade() {
-                    if panel.restore(id) && quick {
-                        panel.picker.window.close();
-                    }
+                if let Some(panel) = weak.upgrade()
+                    && panel.restore(id)
+                    && quick
+                {
+                    panel.picker.window.close();
                 }
             });
             let weak = Rc::downgrade(self);
@@ -543,12 +545,12 @@ pub(super) fn install(body: &gtk::Box, settings: &gio::Settings) -> Rc<Panel> {
     block.append(&label("History stays in memory until Quit. Use private mode for passwords and replace sensitive contents before resuming.","copy"));
     let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let save = gtk::Button::builder()
-        .label("Save current")
+        .label(tr("Save current"))
         .css_classes(["action-deck"])
         .build();
     let clear = gtk::Button::builder()
-        .label("Clear")
-        .tooltip_text("Clear history, including pins")
+        .label(tr("Clear"))
+        .tooltip_text(tr("Clear history, including pins"))
         .css_classes(["remove-deck"])
         .build();
     controls.append(&save);
@@ -557,8 +559,9 @@ pub(super) fn install(body: &gtk::Box, settings: &gio::Settings) -> Rc<Panel> {
     let status = label("", "copy");
     block.append(&status);
     let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search history")
+        .placeholder_text(tr("Search history"))
         .build();
+    language::bind(&search, "placeholder-text", "Search history");
     block.append(&search);
     let list = column(4, "clip-list");
     let viewport = scroll(&list);
@@ -674,7 +677,7 @@ pub(super) fn install(body: &gtk::Box, settings: &gio::Settings) -> Rc<Panel> {
         access.set_visible(false);
         let native = card(body, "GNOME clipboard history");
         native.append(&label("Use the panel menu to search, pin, copy or delete entries. History stays in Shell memory. Switching capture methods clears history.","copy"));
-        let open = gtk::Button::with_label("Open panel history");
+        let open = gtk::Button::with_label(tr("Open panel history"));
         native.append(&open);
         settings
             .bind("history-enabled", &open, "sensitive")

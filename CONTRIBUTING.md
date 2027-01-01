@@ -24,3 +24,8 @@ license. The default is [MIT](LICENSE). Preserve existing file-specific
 licenses, including GPL-2.0-only for the Nitro kernel driver and CC0-1.0
 for the AppStream metadata. Document the origin and terms of third-party
 material separately.
+
+## Translate TuxDeck
+
+See [the translation guide](locales/README.md). Even one translated
+message is enough to add a language to the desktop.

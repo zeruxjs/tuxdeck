@@ -4,8 +4,8 @@ use gtk::gio;
 use std::ffi::OsStr;
 
 pub(super) fn removal(body: &gtk::Box) {
-    let installed =
-        env::current_exe().is_ok_and(|path| path == std::path::Path::new("/usr/bin/tuxdeck"));
+    let installed = env::current_exe()
+        .is_ok_and(|path| path == std::path::Path::new("/usr/libexec/tuxdeck-desktop"));
     let row = label(
         if installed {
             "Remove the desktop, CLI, GNOME integration, session worker and login entries. Sign out to unload Shell code. Personal settings, services and drivers stay on this device."
@@ -19,7 +19,7 @@ pub(super) fn removal(body: &gtk::Box) {
         return;
     }
     let button = gtk::Button::builder()
-        .label("Uninstall TuxDeck…")
+        .label(tr("Uninstall TuxDeck…"))
         .halign(gtk::Align::Start)
         .css_classes(["remove-deck"])
         .build();
@@ -30,11 +30,11 @@ pub(super) fn removal(body: &gtk::Box) {
         let Some(window) = button.root().and_downcast::<gtk::Window>() else { return };
         let dialog = adw::MessageDialog::new(
             Some(&window),
-            Some("Uninstall TuxDeck?"),
-            Some("This removes the desktop app, CLI, background worker, login startup and password-free brightness rule. Your preferences, services and sensor driver will remain. Administrator approval is required."),
+            Some(tr("Uninstall TuxDeck?")),
+            Some(tr("This removes the desktop app, CLI, background worker, login startup and password-free brightness rule. Your preferences, services and sensor driver will remain. Administrator approval is required.")),
         );
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("remove", "Uninstall");
+        dialog.add_response("cancel", tr("Cancel"));
+        dialog.add_response("remove", tr("Uninstall"));
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
@@ -45,13 +45,13 @@ pub(super) fn removal(body: &gtk::Box) {
             let Some(window) = row.root().and_downcast::<gtk::Window>() else { return };
             let Some(action) = action.upgrade() else { return };
             action.set_sensitive(false);
-            row.set_label("Waiting for administrator approval…");
+            row.set_label(tr("Waiting for administrator approval…"));
             gtk::glib::spawn_future_local(async move {
                 match uninstall().await {
                     Ok(()) => {if let Some(app) = window.application() {app.quit();}},
                     Err(error) => {
                         eprintln!("event=uninstall_failed error={error}");
-                        row.set_label("Removal was cancelled or failed. Check the package manager and try again.");
+                        row.set_label(tr("Removal was cancelled or failed. Check the package manager and try again."));
                         action.set_sensitive(true);
                     }
                 }

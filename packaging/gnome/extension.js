@@ -16,6 +16,7 @@ const now = () => GLib.get_monotonic_time() / 1000000;
 export default class TuxDeck extends Extension {
     enable() {
         this.s = this.getSettings();
+        this.language = this.s.get_string('language');
         this.items = [];
         this.pending = new Map();
         this.cancelLaunch = () => {};
@@ -64,6 +65,10 @@ export default class TuxDeck extends Extension {
         this.scheduleExpiry();
     }
 
+    tr(key) {
+        return translations[this.language]?.[key] ?? key;
+    }
+
     launch(action) {
         if (!this.desktop) {
             this.pendingAction = action;
@@ -108,6 +113,13 @@ export default class TuxDeck extends Extension {
             this.stop();
             return;
         }
+        const code = this.s.get_string('language');
+        if (this.language !== code) {
+            this.language = code;
+            this.app?.destroy();
+            this.app = null;
+            this.destroyHistory();
+        }
         const enabled = key => this.s.get_boolean(key);
         const suffix = ['', '-plain-symbolic', '-filled-symbolic'][this.s.get_uint('tray-design')];
         if (this.desktop && this.pendingAction) {
@@ -117,9 +129,9 @@ export default class TuxDeck extends Extension {
         if (this.desktop && (enabled('keep-running') || enabled('show-tray'))) {
             if (!this.app) {
                 this.app = this.button('app', 'TuxDeck');
-                this.app.menu.addAction('Open TuxDeck', () => this.launch('show'));
-                this.app.menu.addAction('Settings', () => this.launch('settings'));
-                this.app.menu.addAction('Quit TuxDeck', () => this.launch('quit-desktop'));
+                this.app.menu.addAction(this.tr("Open TuxDeck"), () => this.launch('show'));
+                this.app.menu.addAction(this.tr("Settings"), () => this.launch('settings'));
+                this.app.menu.addAction(this.tr("Quit TuxDeck"), () => this.launch('quit-desktop'));
             }
             this.app.icon.icon_name = 'tuxdeck' + suffix;
         } else {
@@ -252,20 +264,20 @@ export default class TuxDeck extends Extension {
     ensureHistory() {
         if (this.history)
             return;
-        this.history = this.button('clipboard', 'TuxDeck Clipboard');
+        this.history = this.button('clipboard', this.tr("TuxDeck Clipboard"));
         this.history.icon.icon_name = 'tuxdeck-clipboard';
         this.page = 0;
         const menu = this.history.menu;
         const field = new PopupMenu.PopupBaseMenuItem({reactive:false, can_focus:false});
-        this.search = new St.Entry({hint_text:'Search history', x_expand:true, can_focus:true});
+        this.search = new St.Entry({hint_text:this.tr("Search history"), x_expand:true, can_focus:true});
         field.add_child(this.search);
         menu.addMenuItem(field);
         this.search.clutter_text.connect('text-changed', () => { this.page = 0; this.render(); });
         this.rows = new PopupMenu.PopupMenuSection();
         menu.addMenuItem(this.rows);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        this.pause = menu.addAction('Private mode', () => this.s.set_boolean('private-mode', !this.paused));
-        menu.addAction('Clipboard settings', () => this.launch('clipboard'));
+        this.pause = menu.addAction(this.tr("Private mode"), () => this.s.set_boolean('private-mode', !this.paused), 'media-playback-pause-symbolic');
+        menu.addAction(this.tr("Clipboard settings"), () => this.launch('clipboard'), 'preferences-system-symbolic');
         menu.connect('open-state-changed', (_, open) => {
             if (!this.history)
                 return;
@@ -284,7 +296,8 @@ export default class TuxDeck extends Extension {
             return;
         this.rows.removeAll();
         this.search.visible = !this.paused && !this.hidden;
-        this.pause.label.text = this.paused ? 'Resume capture' : 'Pause · Private mode';
+        this.pause.setIcon(this.paused ? 'media-playback-start-symbolic' : 'media-playback-pause-symbolic');
+        this.pause.label.text = this.paused ? this.tr("Resume capture") : this.tr("Pause · Private mode");
         if (!this.history.menu.isOpen)
             return;
         const query = this.search.get_text().toLowerCase();
@@ -293,12 +306,12 @@ export default class TuxDeck extends Extension {
         this.page = Math.min(this.page, Math.max(0, Math.ceil(matches.length / 5)-1));
         if (!matches.length)
             this.rows.addMenuItem(new PopupMenu.PopupMenuItem(
-                this.paused ? 'Private mode' : query ? 'No matches' : 'No copies yet', {reactive:false}));
+                this.paused ? this.tr("Private mode") : query ? this.tr("No matches") : this.tr("No copies yet"), {reactive:false}));
         for (const item of matches.slice(this.page*5, this.page*5+5)) {
             const row = new PopupMenu.PopupBaseMenuItem();
             const title = !this.hidden && item.text ?
                 [...item.text.slice(0,100).replace(/[\s\p{C}]+/gu,' ')].slice(0,36).join('') :
-                (item.text ? 'Text' : 'PNG') + ' · ' + item.size + ' bytes';
+                (item.text ? this.tr("Text") : this.tr("PNG")) + ' · ' + item.size + ' bytes';
             row.add_child(new St.Label({text:title, x_expand:true, style:'max-width: 18em;'}));
             row.connect('activate', () => {
                 if (!this.items.includes(item) || this.paused)
@@ -309,35 +322,56 @@ export default class TuxDeck extends Extension {
                 else
                     clipboard.set_content(St.ClipboardType.CLIPBOARD, 'image/png', item.bytes);
             });
-            this.control(row, item.pinned ? 'Unpin' : 'Pin', () => { item.pinned = !item.pinned; this.trim(); });
-            this.control(row, 'Delete', () => { this.items = this.items.filter(i => i !== item); this.trim(); });
+            const pin = this.control(row, 'view-pin-symbolic', item.pinned ? this.tr("Unpin") : this.tr("Pin"), () => { item.pinned = !item.pinned; this.trim(); });
+            // A tilted pin becomes upright and highlighted when pinned.
+            if (item.pinned)
+                pin.add_style_pseudo_class('checked');
+            else {
+                pin.get_child().set_pivot_point(0.5, 0.5);
+                pin.get_child().rotation_angle_z = 45;
+            }
+            this.control(row, 'user-trash-symbolic', this.tr("Delete"), () => { this.items = this.items.filter(i => i !== item); this.trim(); });
             this.rows.addMenuItem(row);
         }
         const footer = new PopupMenu.PopupBaseMenuItem({reactive:false, can_focus:false});
         if (this.page)
-            this.control(footer, 'Previous', () => { this.page--; this.render(); });
+            this.control(footer, 'go-previous-symbolic', this.tr("Previous"), () => { this.page--; this.render(); });
         if ((this.page+1)*5 < matches.length)
-            this.control(footer, 'Next', () => { this.page++; this.render(); });
-        if (this.items.length)
-            this.control(footer, this.confirm ? 'Confirm clear' : 'Clear…', () => {
-                if (this.confirm) {
-                    this.stopCapture();
-                    this.items = [];
-                    this.sync();
-                } else {
-                    this.confirm = true;
-                    this.render();
-                }
+            this.control(footer, 'go-next-symbolic', this.tr("Next"), () => { this.page++; this.render(); });
+        if (this.items.length && this.confirm) {
+            const cancel = new St.Button({label:this.tr("Cancel"), can_focus:true, style_class:'button'});
+            cancel.connect('clicked', () => { this.confirm = false; this.render(); });
+            footer.add_child(cancel);
+            const clear = new St.Button({label:this.tr("Confirm clear"), can_focus:true,
+                style_class:'button destructive-action'});
+            clear.connect('clicked', () => {
+                this.stopCapture();
+                this.items = [];
+                this.sync();
             });
+            footer.add_child(clear);
+        } else if (this.items.length) {
+            this.control(footer, 'edit-clear-all-symbolic', this.tr("Clear…"), () => {
+                this.confirm = true;
+                this.render();
+            });
+        }
         if (footer.get_n_children())
             this.rows.addMenuItem(footer);
         else
             footer.destroy();
     }
 
-    control(row, label, callback) {
-        const button = new St.Button({label, can_focus:true, style_class:'button'});
+    control(row, icon, label, callback) {
+        const button = new St.Button({
+            accessible_name: label,
+            can_focus: true,
+            style_class: 'button',
+            style: 'padding: 8px; min-width: 20px; min-height: 20px;',
+            child: new St.Icon({icon_name: icon, icon_size: 18}),
+        });
         button.connect('clicked', callback);
         row.add_child(button);
+        return button;
     }
 }

@@ -59,10 +59,10 @@ impl Menu {
                 (2, "Clipboard settings"),
                 (3, "Quit TuxDeck"),
             ] {
-                rows.push((id, title.to_owned(), None));
+                rows.push((id, tr(title).to_owned(), None));
             }
         } else if let Some(p) = &panel {
-            rows.push((4, "Search & manage history…".into(), None));
+            rows.push((4, tr("Search & manage history…").into(), None));
             if trusted {
                 // Never recycle a menu ID across revisions: a delayed click must
                 // not select the entry that replaced a previously displayed one.
@@ -72,9 +72,9 @@ impl Menu {
                     rows.push((
                         base,
                         if p.paused() {
-                            "Private mode · paused"
+                            tr("Private mode · paused")
                         } else {
-                            "No recent entries"
+                            tr("No recent entries")
                         }
                         .into(),
                         None,
@@ -84,16 +84,16 @@ impl Menu {
                     rows.push((base + 1 + i as i32, title, Some(id)));
                 }
                 if let Some(label) = p.preview_action() {
-                    rows.push((8, label.into(), None));
+                    rows.push((8, tr(label).into(), None));
                 }
                 if p.paused() {
-                    rows.push((6, "Resume recording".into(), None));
+                    rows.push((6, tr("Resume recording").into(), None));
                 } else {
-                    rows.push((5, "Pause · Private mode".into(), None));
+                    rows.push((5, tr("Pause · Private mode").into(), None));
                 }
-                rows.push((7, "Clear history…".into(), None));
+                rows.push((7, tr("Clear history…").into(), None));
             }
-            rows.push((2, "Clipboard settings".into(), None));
+            rows.push((2, tr("Clipboard settings").into(), None));
         }
         let props = |id: i32| -> Props {
             if id == 0 {

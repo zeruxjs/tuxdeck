@@ -80,3 +80,13 @@
 .deck .app-menu popover contents { background: @td_surface; color: @td_ink; border: 1px solid @td_line; border-radius: 14px; }
 .deck .app-menu modelbutton { min-height: 40px; border-radius: 9px; padding: 0 12px; }
 .deck .app-menu modelbutton:hover { background: @td_active; color: @td_accent; }
+
+.deck .fan-rotor { color: @td_accent; }
+.deck .fan-group { border-top: 1px solid @td_line; padding-top: 10px; }
+.deck .fan-group scale { margin: 0 10px 8px; }
+.deck .fan-group scale highlight { background: @td_accent; }
+
+.deck .lighting scale highlight { background: @td_accent; }
+.deck .lighting scale { margin: 0 10px 8px; }
+.deck .lighting colorbutton button { background: @td_base; border: 1px solid @td_line; border-radius: 10px; padding: 5px; }
+.deck .lighting colorbutton button:hover { border-color: @td_accent; }

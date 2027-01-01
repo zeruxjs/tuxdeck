@@ -5,6 +5,7 @@ use gio::{
     prelude::*,
 };
 use std::fmt;
+pub mod lighting;
 
 pub const HARDWARE: &str = "io.github.tuxdeck.Hardware1";
 pub const PANEL_PATH: &str = "/io/github/tuxdeck/Hardware1";
@@ -190,4 +191,11 @@ pub fn features() -> Result<Vec<String>> {
                 .all(|s| s.len() <= 64 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
     })
     .ok_or(Error::Failed)
+}
+
+/// No client-selected bytes, paths, effects or system identifiers.
+pub fn restore_keyboard_red() -> Result<()> {
+    request(&system_bus()?, "RestoreKeyboardRed", ().to_variant())?
+        .get::<()>()
+        .ok_or(Error::Failed)
 }

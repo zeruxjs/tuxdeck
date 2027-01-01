@@ -1,0 +1,61 @@
+#!/bin/bash -p
+# Installed root-owned, invoked explicitly through sudo. No caller arguments.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 077
+cd /
+die() { echo "$1" >&2; exit 1; }
+(( EUID == 0 && $# == 0 )) || die 'Use tux docker install as a normal user.'
+. /etc/os-release
+case "$ID:${VERSION_CODENAME:-}" in
+    ubuntu:jammy|ubuntu:noble|ubuntu:resolute|ubuntu:stonking|debian:bookworm|debian:trixie) ;;
+    *) die 'Unsupported Docker repository release. See docs.docker.com/engine/install/.' ;;
+esac
+for cmd in curl gpg apt-get dpkg flock; do
+    command -v "$cmd" >/dev/null || die "Install $cmd before continuing."
+done
+exec 9>/run/tuxdeck-docker-install.lock
+flock -n 9 || die 'Another Docker installation is in progress.'
+shopt -s nullglob
+for file in /etc/apt/sources.list /etc/apt/sources.list.d/*.{list,sources}; do
+    if [[ -f $file ]] && grep -qF download.docker.com "$file"; then
+        die "Existing Docker source in $file (possibly disabled). Review it manually. No changes made."
+    fi
+done
+for package in docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc docker-ce; do
+    if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || :) == installed ]]; then
+        die "Found $package. Review existing Docker packages first. Nothing removed."
+    fi
+done
+key=/etc/apt/keyrings/tuxdeck-docker.asc
+source_file=/etc/apt/sources.list.d/tuxdeck-docker.sources
+for file in "$key" "$source_file"; do
+    [[ ! -e $file && ! -L $file ]] || die "Refusing to replace $file"
+done
+printf 'Add the official Docker stable repository for %s %s and install Engine, CLI, containerd, Buildx and Compose. Docker may start and change firewall rules. Type install to continue: ' "$ID" "$VERSION_CODENAME" >/dev/tty
+read -r answer </dev/tty
+[[ $answer == install ]] || die 'Cancelled.'
+work=$(mktemp -d /run/tuxdeck-docker.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+curl -q --proto '=https' --fail --silent --show-error --max-time 30 --max-filesize 65536 "https://download.docker.com/linux/$ID/gpg" -o "$work/key"
+fingerprints=$(gpg --homedir "$work" --batch --no-options --with-colons --show-keys "$work/key" |
+    awk -F: '$1=="pub" {primary=1} $1=="fpr" && primary {print $10;primary=0}')
+[[ $fingerprints == 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 ]] || die 'Unexpected Docker key. Check upstream key rotation.'
+# Export the verified key alone, excluding unrelated armored data.
+gpg --homedir "$work" --batch --no-options --import "$work/key"
+gpg --homedir "$work" --batch --no-options --armor --export "$fingerprints" >"$work/approved"
+[[ -s $work/approved ]] || die 'Empty key export.'
+cat >"$work/source" <<SOURCE
+Types: deb
+URIs: https://download.docker.com/linux/$ID
+Suites: $VERSION_CODENAME
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: $key
+SOURCE
+[[ -d /etc/apt/keyrings ]] || install -d -m755 /etc/apt/keyrings
+install -m644 "$work/approved" "$key"
+install -m644 "$work/source" "$source_file"
+echo "Added $key and $source_file. These remain if installation is cancelled."
+apt-get -o APT::Update::Error-Mode=any update
+apt-get --no-remove install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin

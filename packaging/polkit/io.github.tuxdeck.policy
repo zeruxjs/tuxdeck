@@ -12,4 +12,22 @@
       <allow_active>auth_admin</allow_active>
     </defaults>
   </action>
+  <action id="io.github.tuxdeck.restore-keyboard-red">
+    <description>Restore red keyboard lighting</description>
+    <message>Restore all four keyboard zones to red at full brightness on this Nitro?</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+  <action id="io.github.tuxdeck.set-keyboard-effect">
+    <description>Change the keyboard lighting effect</description>
+    <message>Apply the selected lighting effect to the built-in Nitro keyboard?</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

@@ -119,3 +119,6 @@ pub mod controls {
 pub mod peripherals;
 pub mod profiles;
 pub use tuxdeck_hardware::cooling;
+pub use tuxdeck_ipc::lighting::Effect as KeyboardEffect;
+pub use tuxdeck_ipc::restore_keyboard_red;
+pub use tuxdeck_platform::lighting::rgb_controller;

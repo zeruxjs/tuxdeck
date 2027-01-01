@@ -25,8 +25,8 @@ impl Capture {
         }
         self.session.borrow_mut().take();
         self.cancel_reads();
-        self.status.set_label(message);
-        self.button.set_label("Allow background capture");
+        self.status.set_label(tr(message));
+        self.button.set_label(tr("Allow background capture"));
     }
     pub(super) fn sync(&self, recording: bool) {
         self.button.set_sensitive(recording);
@@ -34,14 +34,14 @@ impl Capture {
             self.stop("Background capture is off.");
         } else if !self.active() && self.pending.borrow().is_none() {
             self.status
-                .set_label("Focus only · copies between visits may be missed.");
+                .set_label(tr("Focus only · copies between visits may be missed."));
         }
     }
     pub(super) fn install(&self, block: &gtk::Box, panel: &Rc<Panel>) {
         self.status.set_wrap(true);
         self.status.set_xalign(0.);
         self.status.add_css_class("value");
-        self.button.set_label("Allow background capture");
+        self.button.set_label(tr("Allow background capture"));
         self.button.add_css_class("action-deck");
         self.button.set_halign(gtk::Align::Start);
         block.append(&self.status);
@@ -65,8 +65,8 @@ impl Panel {
         }
         self.portal
             .status
-            .set_label("Waiting for desktop permission…");
-        self.portal.button.set_label("Cancel request");
+            .set_label(tr("Waiting for desktop permission…"));
+        self.portal.button.set_label(tr("Cancel request"));
         let weak = Rc::downgrade(self);
         let offers = weak.clone();
         let closed = weak.clone();
@@ -95,11 +95,10 @@ impl Panel {
                 Ok(Ok(session)) => {
                     panel.cancel();
                     panel.portal.session.replace(Some(session));
-                    panel
-                        .portal
-                        .status
-                        .set_label("Background capture active · until Stop, Private mode or Quit");
-                    panel.portal.button.set_label("Stop background capture");
+                    panel.portal.status.set_label(tr(
+                        "Background capture active · until Stop, Private mode or Quit",
+                    ));
+                    panel.portal.button.set_label(tr("Stop background capture"));
                 }
                 Ok(Err(message)) => panel.portal.stop(message),
                 Err(_) => panel
@@ -129,7 +128,8 @@ impl Panel {
         let mut tasks = self.portal.reads.borrow_mut();
         tasks.retain(|t| !t.source().is_destroyed());
         if tasks.len() >= 8 {
-            self.status.set_label("Clipboard busy. A copy was skipped.");
+            self.status
+                .set_label(tr("Clipboard busy. A copy was skipped."));
             return;
         }
         let session = self.portal.session.borrow();

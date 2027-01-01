@@ -1,0 +1,19 @@
+#compdef tux tuxdeck-cli tuxdeck
+local -a options previous
+local output program
+case ${words[1]:t} in
+    tuxdeck) program=tuxdeck ;;
+    tuxdeck-cli) program=tuxdeck-cli ;;
+    *) program=tux ;;
+esac
+previous=()
+if (( CURRENT > 2 )); then
+    previous=("${words[2,CURRENT-1]}")
+fi
+output=$(command "$program" __complete "${previous[@]}") || return
+if [[ $output == @files ]]; then
+    _files
+    return
+fi
+options=("${(@f)output}")
+compadd -- "${options[@]}"

@@ -1,5 +1,6 @@
 <schemalist>
   <schema id="io.github.tuxdeck.Background1" path="/io/github/tuxdeck/background/">
+    <key name="language" type="s"><default>'en'</default></key>
     <key name="integration-enabled" type="b"><default>true</default></key>
     <key name="integration-notice" type="b"><default>true</default></key>
     <key name="integration-attempted" type="b"><default>false</default></key>
@@ -20,5 +21,26 @@
     <key name="minutes" type="i"><range min="1" max="1440"/><default>30</default></key>
     <key name="size-kib" type="i"><range min="1" max="64"/><default>16</default></key>
     <key name="monitor" type="b"><default>false</default></key>
+    <key name="fan-draft-layout" type="u"><range min="0" max="1"/><default>0</default></key>
+    <key name="fan-draft-both" type="u"><range min="0" max="4"/><default>0</default></key>
+    <key name="fan-draft-both-percent" type="i"><range min="1" max="100"/><default>100</default></key>
+    <key name="fan-draft-cpu" type="u"><range min="0" max="4"/><default>0</default></key>
+    <key name="fan-draft-cpu-percent" type="i"><range min="1" max="100"/><default>100</default></key>
+    <key name="fan-draft-gpu" type="u"><range min="0" max="4"/><default>0</default></key>
+    <key name="fan-draft-gpu-percent" type="i"><range min="1" max="100"/><default>100</default></key>
+    <key name="lighting-zone-1" type="s"><default>'#ff3333'</default></key>
+    <key name="lighting-zone-1-on" type="b"><default>true</default></key>
+    <key name="lighting-zone-2" type="s"><default>'#ff3333'</default></key>
+    <key name="lighting-zone-2-on" type="b"><default>true</default></key>
+    <key name="lighting-zone-3" type="s"><default>'#ff3333'</default></key>
+    <key name="lighting-zone-3-on" type="b"><default>true</default></key>
+    <key name="lighting-zone-4" type="s"><default>'#ff3333'</default></key>
+    <key name="lighting-zone-4-on" type="b"><default>true</default></key>
+    <key name="lighting-accent" type="s"><default>'#18eab6'</default></key>
+    <key name="lighting-layout" type="u"><range min="0" max="1"/><default>1</default></key>
+    <key name="lighting-effect" type="u"><range min="0" max="5"/><default>0</default></key>
+    <key name="lighting-direction" type="u"><range min="0" max="1"/><default>0</default></key>
+    <key name="lighting-speed" type="i"><range min="1" max="9"/><default>4</default></key>
+    <key name="lighting-level" type="i"><range min="0" max="100"/><default>100</default></key>
   </schema>
 </schemalist>

@@ -19,7 +19,7 @@ pub(super) fn setting(
     control.set_valign(gtk::Align::Center);
     control
         .as_ref()
-        .update_property(&[gtk::accessible::Property::Label(title)]);
+        .update_property(&[gtk::accessible::Property::Label(tr(title))]);
     row.append(control);
     parent.append(&row);
     row
@@ -91,11 +91,11 @@ pub(super) fn dashboard(parent: &gtk::Box) {
     let refresh = move |prefs: &gio::Settings| {
         let service = prefs.boolean("background");
         let enabled = prefs.boolean("monitor");
-        description.set_label(if service {
+        description.set_label(tr(if service {
             "Background Process is on. Monitoring can continue after Quit. GNOME history can also continue."
         } else {
             "Background Process is off. Monitoring and clipboard history stop when TuxDeck quits."
-        });
+        }));
         let epoch = generation.get().wrapping_add(1);
         generation.set(epoch);
         let token = generation.clone();
@@ -251,27 +251,27 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
     if !shell {
         heading.set_ellipsize(gtk::pango::EllipsizeMode::End);
     }
-    heading.set_tooltip_text(Some(title));
+    heading.set_tooltip_text(Some(tr(title)));
     heading.set_hexpand(true);
     row.append(&heading);
     let dismiss = gtk::Button::builder()
         .icon_name("window-close-symbolic")
-        .tooltip_text("Dismiss until next start")
+        .tooltip_text(tr("Dismiss until next start"))
         .css_classes(["route"])
         .build();
 
     let more = gtk::ToggleButton::builder()
         .icon_name("pan-down-symbolic")
-        .tooltip_text("Show affected features")
+        .tooltip_text(tr("Show affected features"))
         .css_classes(["route"])
         .build();
     row.append(&more);
     let enable = gtk::Button::builder()
-        .label("Enable")
+        .label(tr("Enable"))
         .tooltip_text(if shell {
-            "Enable Desktop Integration"
+            tr("Enable Desktop Integration")
         } else {
-            "Enable Background Process"
+            tr("Enable Background Process")
         })
         .css_classes(["action-deck"])
         .build();
@@ -285,7 +285,17 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
         banner.append(&enable);
     }
     let details = label("", "copy");
-    let reveal = gtk::Revealer::builder().child(&details).build();
+    let expanded = column(6, "notice-details");
+    let instructions = label(
+        "You can keep working. To finish sooner, save your work, open the top-right system menu, choose Power → Log Out, then sign back in to your Linux account.",
+        "copy",
+    );
+    instructions.set_visible(false);
+    if shell {
+        expanded.append(&instructions);
+    }
+    expanded.append(&details);
+    let reveal = gtk::Revealer::builder().child(&expanded).build();
     banner.append(&reveal);
     more.connect_toggled(move |b| {
         reveal.set_reveal_child(b.is_active());
@@ -295,9 +305,9 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
             "pan-down-symbolic"
         });
         b.set_tooltip_text(Some(if b.is_active() {
-            "Hide affected features"
+            tr("Hide affected features")
         } else {
-            "Show affected features"
+            tr("Show affected features")
         }));
     });
     let closed = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -315,12 +325,12 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
         }
     });
     if shell {
-        integration::bind(layout, &settings, &heading, &enable, true);
+        integration::bind(layout, &settings, &heading, &enable, Some(&instructions));
     } else {
         let prefs = settings.clone();
         enable.connect_clicked(move |_| {
             if prefs.set_boolean("background", true).is_err() {
-                heading.set_label("Could not enable Background Process");
+                heading.set_label(tr("Could not enable Background Process"));
             }
         });
     }
@@ -331,13 +341,13 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
         let Some(view) = weak.upgrade() else { return };
         let mut affected = Vec::new();
         if s.boolean("history-enabled") && integration::gnome() && (shell || active.get()) {
-            affected.push("Clipboard history across apps");
+            affected.push(tr("Clipboard history across apps"));
         }
         if shell && (s.boolean("keep-running") || s.boolean("show-tray")) {
-            affected.push("Native TuxDeck panel menu");
+            affected.push(tr("Native TuxDeck panel menu"));
         }
         if !shell && s.boolean("monitor") {
-            affected.push("CPU and memory monitoring");
+            affected.push(tr("CPU and memory monitoring"));
         }
         view.set_visible(
             !closed.get()
@@ -353,9 +363,9 @@ pub(super) fn notice(layout: &gtk::Box, shell: bool) {
         details.set_label(&format!(
             "{}\n• {}",
             if shell {
-                "Unavailable until GNOME integration starts"
+                tr("Unavailable until GNOME integration starts")
             } else {
-                "These features stop when you quit TuxDeck"
+                tr("These features stop when you quit TuxDeck")
             },
             affected.join("\n• ")
         ));

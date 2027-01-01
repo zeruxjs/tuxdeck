@@ -1,0 +1,2 @@
+# Compile an object for review only. No module or device registration.
+obj-y := fan_guard.o fan_wmi.o
